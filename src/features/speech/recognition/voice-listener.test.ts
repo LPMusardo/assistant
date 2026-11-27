@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Utterance } from '@/features/triggers/trigger';
+import type { RecognitionHandlers, SpeechRecognizer } from './speech-recognizer';
+import { VoiceListener } from './voice-listener';
+
+class FakeRecognizer implements SpeechRecognizer {
+  id = 'fake';
+  isSupported = true;
+  handlers: RecognitionHandlers | null = null;
+  starts: { continuous: boolean }[] = [];
+  start(_lang: string, handlers: RecognitionHandlers, options = { continuous: false }) {
+    this.handlers = handlers;
+    this.starts.push(options);
+  }
+  stop() {
+    this.handlers?.onEnd?.();
+  }
+  abort() {
+    this.handlers = null;
+  }
+  say(text: string, isFinal = true, index = 0) {
+    this.handlers!.onResult({ index, text, isFinal });
+  }
+}
+
+function setup(mode: 'always-on' | 'push-to-talk') {
+  const rec = new FakeRecognizer();
+  const utterances: Utterance[] = [];
+  const errors: string[] = [];
+  const listener = new VoiceListener(rec, { onUtterance: (u) => utterances.push(u), onState: () => undefined, onError: (e) => errors.push(e) }, { lang: 'fr-FR', mode });
+  return { rec, listener, utterances, errors };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe('VoiceListener', () => {
+  it('always-on : écoute en continu, phrases en mode command, relance après la fin', () => {
+    const t = setup('always-on');
+    t.listener.start();
+    expect(t.rec.starts).toEqual([{ continuous: true }]);
+    t.rec.say('descends');
+    expect(t.utterances.at(-1)).toMatchObject({ text: 'descends', mode: 'command', isFinal: true });
+    t.rec.handlers!.onEnd!();
+    vi.advanceTimersByTime(400);
+    expect(t.rec.starts).toHaveLength(2);
+  });
+
+  it('dictate() : seule la phrase suivante part en dictée', () => {
+    const t = setup('always-on');
+    t.listener.start();
+    t.listener.dictate();
+    t.rec.say('achète des bottes');
+    t.rec.say('descends', true, 1);
+    expect(t.utterances.map((u) => u.mode)).toEqual(['dictation', 'command']);
+  });
+
+  it('push-to-talk : pas d’écoute avant dictate(), une phrase en dictée', () => {
+    const t = setup('push-to-talk');
+    t.listener.start();
+    expect(t.rec.starts).toHaveLength(0);
+    t.listener.dictate();
+    expect(t.rec.starts).toEqual([{ continuous: false }]);
+    t.rec.say('achète des bottes');
+    expect(t.utterances[0]).toMatchObject({ mode: 'dictation' });
+  });
+
+  it('micro refusé : erreur remontée, pas de relance', () => {
+    const t = setup('always-on');
+    t.listener.start();
+    t.rec.handlers!.onError!('not-allowed');
+    t.rec.handlers!.onEnd!();
+    vi.advanceTimersByTime(20_000);
+    expect(t.errors).toEqual(['mic-permission']);
+    expect(t.rec.starts).toHaveLength(1);
+  });
+
+  it('n’envoie pas les longs partiels (ce ne sont pas des commandes)', () => {
+    const t = setup('always-on');
+    t.listener.start();
+    t.rec.say('stop', false);
+    t.rec.say('je voudrais acheter des bottes en cuir marron pas trop chères', false);
+    expect(t.utterances.map((u) => u.text)).toEqual(['stop']);
+  });
+});
