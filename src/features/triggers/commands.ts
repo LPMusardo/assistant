@@ -46,6 +46,11 @@ export interface CommandDefinition {
     /** Modes d'écoute où la commande est reconnue. Défaut : les deux. */
     modes?: ('command' | 'dictation')[];
     when?: AgentStateFilter;
+    /**
+     * Interruption : reconnue même pendant que l'assistant parle (seules ces commandes le sont), y compris en fin
+     * de transcription (« …texte de l'assistant stop »), car sans casque le micro capte aussi la voix.
+     */
+    bargeIn?: boolean;
   };
   defaults: Trigger;
   /** Raccourci global Chrome (manifest `commands`). Chrome n'accepte que 4 `suggestedKey`. */
@@ -63,6 +68,9 @@ const domain = (raw: string) => {
 
 const voice = (phrases: string[], panelKey = ''): Trigger => ({ voice: phrases, panelKey });
 
+/** Mot d'appel : seul, ouvre la dictée ; suivi d'une demande, lance la tâche (commande task). */
+const ASSISTANT_PHRASES = ['assistant', 'ok assistant', 'dis assistant', 'hey assistant'];
+
 export const COMMANDS = {
   // --- Contrôle de la tâche ---
   dictate: {
@@ -70,8 +78,9 @@ export const COMMANDS = {
     description: 'Ouvre le micro pour une demande (lancer une tâche, répondre).',
     category: 'control',
     request: { type: 'start_dictation' },
-    voice: { match: 'exact' },
-    defaults: voice([]),
+    // Pas onPartial : le début de « assistant, achète… » ouvrirait la dictée et couperait la phrase (commande task).
+    voice: { match: 'exact', when: 'idle' },
+    defaults: voice(ASSISTANT_PHRASES),
     global: { name: 'toggle-listening', suggestedKey: 'Alt+Shift+V' },
     opensPanel: true,
   },
@@ -80,7 +89,7 @@ export const COMMANDS = {
     description: 'Arrête la tâche en cours (ou coupe la voix s’il n’y en a pas).',
     category: 'control',
     request: { type: 'stop_task' },
-    voice: { match: 'prefix', onPartial: true },
+    voice: { match: 'prefix', onPartial: true, bargeIn: true },
     defaults: voice(['stop', 'stoppe', 'arrête', 'arrêter', 'annule', 'annuler'], 'Escape'),
     global: { name: 'stop-agent', suggestedKey: 'Alt+Shift+S' },
   },
@@ -89,7 +98,7 @@ export const COMMANDS = {
     description: 'Met la tâche en pause après l’étape en cours (vous pouvez alors naviguer vous-même). Le raccourci reprend aussi.',
     category: 'control',
     request: { type: 'toggle_pause' },
-    voice: { match: 'exact', when: 'running' },
+    voice: { match: 'exact', when: 'running', bargeIn: true },
     defaults: voice(['pause', 'attends', 'mets en pause', 'fais une pause']),
     global: { name: 'pause-agent', suggestedKey: 'Alt+Shift+P' },
   },
@@ -121,7 +130,7 @@ export const COMMANDS = {
     description: 'Coupe la voix et ne lit plus les étapes jusqu’à la fin de la tâche (questions et résultat restent lus).',
     category: 'speech',
     request: { type: 'silence' },
-    voice: { match: 'prefix', onPartial: true },
+    voice: { match: 'prefix', onPartial: true, bargeIn: true },
     defaults: voice(['silence', 'tais-toi', 'chut', 'moins de bla-bla'], 'Shift+Escape'),
     global: { name: 'silence-agent', suggestedKey: 'Alt+Shift+M' },
   },
@@ -283,6 +292,17 @@ export const COMMANDS = {
     voice: { match: 'exact' },
     defaults: voice(['quels onglets', 'liste des onglets', 'liste les onglets', 'quels sont les onglets ouverts']),
     global: { name: 'list-tabs' },
+  },
+
+  // --- En dernier : les commandes locales ci-dessus gardent la priorité (« assistant, va sur amazon.fr ») ---
+  task: {
+    label: 'Nouvelle demande',
+    description: 'Lance directement une tâche : « assistant » suivi de la demande.',
+    category: 'conversation',
+    request: { type: 'start_task' },
+    argument: { name: 'goal', hint: 'suivi de votre demande', parse: rest },
+    voice: { match: 'prefix', when: 'idle' },
+    defaults: voice(ASSISTANT_PHRASES),
   },
 } satisfies Record<string, CommandDefinition>;
 

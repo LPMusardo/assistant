@@ -8,6 +8,13 @@ export interface CommandMatch {
   id: CommandId;
   command: CommandDefinition;
   args: Record<string, unknown>;
+  /** Interruption reconnue en fin de transcription : la phrase de commande trouvée à la fin. */
+  tail?: string;
+}
+
+export interface MatchOptions {
+  /** L'assistant parle : seules les commandes d'interruption (`bargeIn`) comptent, aussi en fin de phrase. */
+  bargeIn?: boolean;
 }
 
 const ACTIVE: ReadonlySet<AgentStatusLike> = new Set(['running', 'paused', 'awaiting_user']);
@@ -37,12 +44,14 @@ export function matchCommand(
   utterance: Pick<Utterance, 'text' | 'isFinal' | 'mode'>,
   status: AgentStatusLike,
   triggers: Partial<Triggers> = {},
+  { bargeIn = false }: MatchOptions = {},
 ): CommandMatch | null {
   const said = normalizeUtterance(utterance.text);
   if (!said) return null;
   for (const id of COMMAND_IDS) {
     const command: CommandDefinition = COMMANDS[id];
     const { voice } = command;
+    if (bargeIn && !voice.bargeIn) continue;
     if (!utterance.isFinal && !voice.onPartial) continue;
     if (voice.modes && !voice.modes.includes(utterance.mode)) continue;
     if (!stateMatches(voice.when, status)) continue;
@@ -50,6 +59,7 @@ export function matchCommand(
     for (const phrase of phrases) {
       const args = matchPhrase(command, phrase, said, utterance.text);
       if (args) return { id, command, args: { ...command.request.args, ...args } };
+      if (bargeIn && !command.argument && said.endsWith(` ${phrase}`)) return { id, command, args: { ...command.request.args }, tail: phrase };
     }
   }
   return null;
@@ -57,7 +67,8 @@ export function matchCommand(
 
 function matchPhrase(command: CommandDefinition, phrase: string, said: string, raw: string): Record<string, unknown> | null {
   if (command.argument) {
-    if (!said.startsWith(`${phrase} `)) return null;
+    // normalizeUtterance retire « assistant » en tête : une phrase d'appel se cherche dans le texte non filtré.
+    if (!said.startsWith(`${phrase} `) && !normalize(raw).startsWith(`${phrase} `)) return null;
     const value = command.argument.parse(rawRemainder(raw, phrase));
     return value == null ? null : { [command.argument.name]: value };
   }

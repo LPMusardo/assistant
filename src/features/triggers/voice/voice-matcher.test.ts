@@ -78,3 +78,36 @@ describe('rawRemainder', () => {
     expect(rawRemainder('Assistant, recherche web : bottes 42', 'recherche web')).toBe('bottes 42');
   });
 });
+
+describe('matchCommand — interruption (bargeIn)', () => {
+  const barge = (text: string, status: Parameters<typeof matchCommand>[1] = 'running') =>
+    matchCommand(final(text), status, DEFAULT_TRIGGERS, { bargeIn: true });
+  it('reconnaît stop / silence / pause, aussi en fin de transcription', () => {
+    expect(barge('stop')?.id).toBe('stop');
+    expect(barge('résultats de la recherche stop')).toMatchObject({ id: 'stop', tail: 'stop' });
+    expect(barge('il y a trois résultats tais-toi')?.id).toBe('silence');
+    expect(barge('pause')?.id).toBe('pause');
+  });
+  it('ignore les autres commandes', () => {
+    expect(barge('descends', 'idle')).toBeNull();
+    expect(barge('aide', 'idle')).toBeNull();
+    expect(barge('le stop est au milieu')).toBeNull();
+  });
+});
+
+describe('matchCommand — mot d’appel « assistant »', () => {
+  it('seul : ouvre la dictée quand aucune tâche n’est active', () => {
+    expect(id('Assistant', 'idle')).toBe('dictate');
+    expect(id('ok assistant', 'stopped')).toBe('dictate');
+    expect(id('assistant', 'running')).toBeNull();
+  });
+  it('suivi d’une demande : lance la tâche', () => {
+    expect(matchCommand(final('Assistant, achète des bottes.'), 'stopped')).toMatchObject({ id: 'task', args: { goal: 'achète des bottes' } });
+    expect(matchCommand(final('dis assistant cherche un vol pour Lyon'), 'idle')?.args).toEqual({ goal: 'cherche un vol pour Lyon' });
+    expect(id('assistant achète des bottes', 'running')).toBeNull();
+  });
+  it('les commandes locales gardent la priorité', () => {
+    expect(id('assistant va sur amazon.fr', 'idle')).toBe('navigate');
+    expect(id('assistant descends', 'idle')).toBe('scrollDown');
+  });
+});

@@ -71,7 +71,11 @@ export default defineBackground(() => {
   agentMessaging.onMessage('utterance', async ({ data }) => {
     if (handledUtterances.has(data.id)) return;
     const settings = await getSettings();
-    const route = routeUtterance(data, { status: runner.view()?.status ?? 'idle', isEcho: speech.isEcho(data.text) }, settings.triggers);
+    const route = routeUtterance(
+      data,
+      { status: runner.view()?.status ?? 'idle', isEcho: (text) => speech.isEcho(text), assistantSpeaking: speech.speakingNow },
+      settings.triggers,
+    );
     logger.debug('utterance', data, route);
     if (route.kind === 'busy') return dispatcher.announce('Une tâche est en cours. Dites « pause » ou « stop ».', { interrupt: true });
     if (route.kind !== 'dispatch') return;

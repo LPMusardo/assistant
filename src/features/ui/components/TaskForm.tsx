@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
+import { Icon } from './Icon';
 
-export function TaskForm({ onSubmit, disabled }: { onSubmit(goal: string): void; disabled: boolean }) {
+export function TaskForm({ onSubmit }: { onSubmit(goal: string): void }) {
   const [goal, setGoal] = useState('');
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -18,9 +19,9 @@ export function TaskForm({ onSubmit, disabled }: { onSubmit(goal: string): void;
         onChange={(e) => setGoal(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && submit(e)}
         placeholder="Ex : achète des bottes en taille 42"
-        disabled={disabled}
       />
-      <button type="submit" disabled={disabled || !goal.trim()}>
+      <button type="submit" className="primary with-icon" disabled={!goal.trim()}>
+        <Icon name="send" />
         Lancer
       </button>
     </form>

@@ -64,7 +64,10 @@ export class VoiceListener {
   dictate(): void {
     if (!this.recognizer.isSupported) return;
     this.setDictating(true);
-    if (!this.active) this.launch();
+    // Session en cours (always-on) : on repart d'un segment neuf, pour qu'un bout de la voix de l'assistant capté
+    // juste avant (haut-parleurs) ne soit pas finalisé comme dictée.
+    if (this.active) this.recognizer.abort();
+    this.launch();
   }
 
   stopDictation(): void {

@@ -6,7 +6,7 @@ import type { AgentStatusLike } from './voice-matcher';
 
 const say = (text: string, mode: Utterance['mode'] = 'dictation', isFinal = true): Utterance => ({ id: '1:0', text, isFinal, mode });
 const route = (u: Utterance, status: AgentStatusLike = 'idle', isEcho = false, triggers = DEFAULT_TRIGGERS) =>
-  routeUtterance(u, { status, isEcho }, triggers);
+  routeUtterance(u, { status, isEcho: () => isEcho, assistantSpeaking: false }, triggers);
 const type = (r: ReturnType<typeof routeUtterance>) => (r.kind === 'dispatch' ? r.request.type : r.kind);
 
 describe('routeUtterance — dictée', () => {
@@ -65,5 +65,45 @@ describe('routeUtterance — écoute permanente', () => {
   it('les partiels ne déclenchent que stop / silence', () => {
     expect(type(route(say('stop', 'command', false), 'running'))).toBe('stop_task');
     expect(route(say('taille 42', 'command', false), 'awaiting_user')).toEqual({ kind: 'ignore', reason: 'partial' });
+  });
+});
+
+describe('routeUtterance — pendant que l’assistant parle (haut-parleurs)', () => {
+  const spoken = 'je clique sur le bouton suivant';
+  const speaking = (u: Utterance, status: AgentStatusLike = 'running') =>
+    routeUtterance(u, { status, isEcho: (t) => ` ${spoken} `.includes(` ${t.toLowerCase()} `), assistantSpeaking: true }, DEFAULT_TRIGGERS);
+
+  it('n’envoie pas de réponse ni de tâche : ce serait sa propre voix mal transcrite', () => {
+    expect(speaking(say('voulez vous confirmer l’achat'), 'awaiting_user')).toEqual({ kind: 'ignore', reason: 'speaking' });
+    expect(speaking(say('achète des bottes'), 'done')).toEqual({ kind: 'ignore', reason: 'speaking' });
+    expect(speaking(say('descends', 'command'), 'idle')).toEqual({ kind: 'ignore', reason: 'speaking' });
+  });
+  it('laisse passer les interruptions, même en fin de transcription mêlée à sa voix', () => {
+    expect(type(speaking(say('stop', 'command', false)))).toBe('stop_task');
+    expect(type(speaking(say('je clique sur le bouton stop', 'command')))).toBe('stop_task');
+    expect(type(speaking(say('chut', 'command'), 'awaiting_user'))).toBe('silence');
+    expect(type(speaking(say('le bouton suivant pause', 'command')))).toBe('toggle_pause');
+  });
+  it('ignore une commande en fin de phrase si ce sont les mots que l’assistant prononce', () => {
+    const r = routeUtterance(
+      say('appuyez sur stop', 'command'),
+      { status: 'running', isEcho: (t) => t === 'stop', assistantSpeaking: true },
+      DEFAULT_TRIGGERS,
+    );
+    expect(r).toEqual({ kind: 'ignore', reason: 'speaking' });
+  });
+});
+
+describe('routeUtterance — nouvelle tâche après un stop', () => {
+  it('« assistant » ouvre la dictée, « assistant + demande » lance la tâche', () => {
+    expect(type(route(say('assistant', 'command'), 'stopped'))).toBe('start_dictation');
+    expect(route(say('assistant, achète des bottes', 'command'), 'stopped')).toMatchObject({
+      kind: 'dispatch',
+      request: { type: 'start_task', args: { goal: 'achète des bottes' } },
+    });
+  });
+  it('ignoré pendant que l’assistant parle', () => {
+    const r = routeUtterance(say('assistant', 'command'), { status: 'stopped', isEcho: () => false, assistantSpeaking: true }, DEFAULT_TRIGGERS);
+    expect(r).toEqual({ kind: 'ignore', reason: 'speaking' });
   });
 });

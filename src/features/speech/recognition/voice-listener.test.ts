@@ -82,4 +82,16 @@ describe('VoiceListener', () => {
     t.rec.say('je voudrais acheter des bottes en cuir marron pas trop chères', false);
     expect(t.utterances.map((u) => u.text)).toEqual(['stop']);
   });
+
+  it('dictate() en always-on repart d’une session neuve (pas de fin de voix de l’assistant en dictée)', () => {
+    const t = setup('always-on');
+    t.listener.start();
+    const old = t.rec.handlers!;
+    t.listener.dictate();
+    expect(t.rec.starts).toHaveLength(2);
+    old.onResult({ index: 0, text: 'que voulez-vous faire', isFinal: true });
+    expect(t.utterances).toEqual([]);
+    t.rec.say('achète des bottes');
+    expect(t.utterances).toMatchObject([{ text: 'achète des bottes', mode: 'dictation' }]);
+  });
 });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { agentMessaging } from '@/shared/messaging/protocol';
 import type { PageSnapshot } from '@/features/dom/page-driver';
+import { Icon } from './Icon';
 
 /** Outil dev : voir exactement ce que le LLM reçoit pour l'onglet actif. */
 export function DebugPanel() {
@@ -12,8 +13,10 @@ export function DebugPanel() {
       .then((s) => (setSnap(s), setErr('')))
       .catch((e: Error) => setErr(e.message));
   return (
-    <details className="debug">
-      <summary>Debug : page vue par l’IA</summary>
+    <details className="panel-section debug">
+      <summary>
+        <Icon name="code" /> Debug : page vue par l’IA
+      </summary>
       <button type="button" onClick={load}>
         Capturer l’onglet actif
       </button>

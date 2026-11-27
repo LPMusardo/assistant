@@ -23,7 +23,8 @@ cd ../extension && npm install && npm run dev # ouvre un Chrome avec l'extension
 4. Panneau ouvert, l'écoute est **permanente** pour les commandes locales (aucun appel à l'IA) : « stop »,
    « silence », « pause », « reprends », « descends », « retour », « où suis-je », « lis la page », « onglet suivant »,
    « recherche web … », « va sur amazon.fr », « aide »… Liste complète et phrases modifiables dans les Réglages.
-   Une nouvelle tâche se lance avec « Parler » / `Alt+Maj+V`, ou en répondant à une question de l'assistant.
+   Une nouvelle tâche se lance avec « Parler » / `Alt+Maj+V`, en disant « assistant » (puis la demande, ou directement
+   « assistant, achète des bottes »), ou en répondant à une question de l'assistant.
 
 Sécuriser le webhook (recommandé) : sur le nœud Webhook, *Authentication → Header Auth* (nom `X-Agent-Key`), puis
 renseigner la même valeur dans les Réglages de l'extension.
@@ -61,6 +62,12 @@ Une extension MV3 tourne dans des contextes isolés (pas de mémoire partagée),
 - Micro dans le panneau, voix de sortie dans le background : le panneau transcrit en continu et envoie chaque phrase
   au background, qui décide quoi en faire.
 - Le port long panneau ↔ background pousse les événements de l'agent vers l'UI **et** garde le service worker en vie.
+- **Utilisable sans casque** : le micro capte la voix de l'assistant, d'où deux protections dans le routeur
+  (`utterance-router.ts`). D'abord un filtre d'écho : la phrase entendue est ignorée si elle fait partie de ce que
+  l'assistant vient de dire, même mal transcrite. Ensuite, tant que l'assistant parle, seules les commandes
+  d'interruption (`bargeIn` : « stop », « silence », « pause ») sont reconnues, y compris à la fin d'une
+  transcription mêlée à sa voix. Les réponses et les nouvelles tâches attendent la fin de la phrase, et la dictée
+  repart d'une session de reconnaissance neuve.
 
 ### La boucle de l'agent (`features/agent/agent-runner.ts`)
 

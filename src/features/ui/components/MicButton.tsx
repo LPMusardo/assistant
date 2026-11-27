@@ -1,9 +1,9 @@
 import { usePanelStore } from '../store';
+import { Icon } from './Icon';
 
 export function MicButton({ onToggle, supported }: { onToggle(): void; supported: boolean }) {
   const listening = usePanelStore((s) => s.listening);
   const partial = usePanelStore((s) => s.partialTranscript);
-  const alwaysOn = usePanelStore((s) => s.alwaysOn);
   return (
     <div className="mic">
       <button
@@ -14,11 +14,14 @@ export function MicButton({ onToggle, supported }: { onToggle(): void; supported
         aria-pressed={listening}
         aria-keyshortcuts="Alt+Shift+V"
       >
-        {listening ? 'J’écoute… (cliquer pour finir)' : 'Parler (Alt+Maj+V)'}
+        <span className="mic-icon">
+          <Icon name={listening ? 'stop' : 'mic'} />
+        </span>
+        <span>
+          {listening ? 'J’écoute…' : 'Parler'}
+          <small>{listening ? 'Cliquer pour finir' : <kbd>Alt+Maj+V</kbd>}</small>
+        </span>
       </button>
-      <p className="always-on" aria-live="polite">
-        {alwaysOn ? 'Écoute des commandes active (dites « aide »)' : 'Écoute des commandes inactive'}
-      </p>
       {partial && <p className="transcript">« {partial} »</p>}
     </div>
   );

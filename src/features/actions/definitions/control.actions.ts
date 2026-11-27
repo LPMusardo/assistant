@@ -123,7 +123,7 @@ export const help = defineAction({
       const arg = 'argument' in COMMANDS[id] ? ` ${(COMMANDS[id] as { argument: { hint: string } }).argument.hint}` : '';
       return [`« ${phrase} »${arg} : ${COMMANDS[id].label.toLowerCase()}`];
     });
-    return ok(`Vous pouvez dire, à tout moment : ${lines.join(' ; ')}. Pour une nouvelle demande, appuyez sur Alt+Maj+V.`);
+    return ok(`Vous pouvez dire, à tout moment : ${lines.join(' ; ')}. Pour une nouvelle demande, dites « assistant » ou appuyez sur Alt+Maj+V.`);
   },
 });
 
@@ -187,7 +187,7 @@ export const startDictation = defineAction({
   },
 });
 
-export const DISMISS_REPLY = 'D’accord. Appuyez sur Alt+Maj+V quand vous voulez.';
+export const DISMISS_REPLY = 'D’accord. Dites « assistant » ou appuyez sur Alt+Maj+V quand vous voulez.';
 
 export const dismiss = defineAction({
   schema: z.object({ type: z.literal('dismiss') }),

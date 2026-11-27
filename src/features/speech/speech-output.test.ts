@@ -34,4 +34,27 @@ describe('SpeechOutput', () => {
     expect(t.out.isEcho('tache arretee')).toBe(true);
     expect(t.out.isEcho('arret')).toBe(false);
   });
+
+  it('écho approximatif : transcription imparfaite de sa propre voix', async () => {
+    const t = setup();
+    void t.out.speak('Il y a 3 résultats pour bottes en cuir.');
+    await vi.waitFor(() => expect(t.synth.speak).toHaveBeenCalled());
+    expect(t.out.isEcho('il y a trois résultats pour bottes')).toBe(true);
+    expect(t.out.isEcho('achète des bottes rouges')).toBe(false);
+    expect(t.out.isEcho('stop bottes')).toBe(false);
+  });
+
+  it('speakingNow : pendant la phrase et juste après, puis faux', async () => {
+    const t = setup();
+    expect(t.out.speakingNow).toBe(false);
+    const done = t.out.speak('Bonjour.');
+    await vi.waitFor(() => expect(t.synth.speak).toHaveBeenCalled());
+    expect(t.out.speakingNow).toBe(true);
+    t.finish();
+    await done;
+    t.advance(500);
+    expect(t.out.speakingNow).toBe(true);
+    t.advance(1000);
+    expect(t.out.speakingNow).toBe(false);
+  });
 });

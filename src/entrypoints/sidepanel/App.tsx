@@ -11,7 +11,6 @@ import { useAgentConnection } from '@/features/ui/hooks/useAgentConnection';
 import { useSettings } from '@/features/ui/hooks/useSettings';
 import { useListener } from '@/features/ui/hooks/useListener';
 import { StatusAnnouncer } from '@/features/ui/components/StatusAnnouncer';
-import { LlmIndicator } from '@/features/ui/components/LlmIndicator';
 import { MicButton } from '@/features/ui/components/MicButton';
 import { ControlBar } from '@/features/ui/components/ControlBar';
 import { TaskForm } from '@/features/ui/components/TaskForm';
@@ -20,6 +19,7 @@ import { StepList } from '@/features/ui/components/StepList';
 import { HistoryList } from '@/features/ui/components/HistoryList';
 import { VoiceCommandsHelp } from '@/features/ui/components/VoiceCommandsHelp';
 import { DebugPanel } from '@/features/ui/components/DebugPanel';
+import { Icon } from '@/features/ui/components/Icon';
 
 /** Les transcriptions partent au background, qui décide (commande locale, réponse, tâche, ou rien). */
 const sendUtterance = (u: Utterance) => agentMessaging.sendMessage('utterance', u).catch(() => undefined);
@@ -68,36 +68,49 @@ export default function App() {
 
   return (
     <main>
-      <h1>Assistant vocal</h1>
-      <StatusAnnouncer />
-      <LlmIndicator />
+      {/* Pas de titre visible (inutile à l'œil), mais un repère pour la navigation par titres des lecteurs d'écran. */}
+      <h1 className="visually-hidden">Assistant vocal</h1>
+      {/* Zone haute : l'assistant en ce moment (état, voix, contrôles, question). */}
+      <div className="live-zone">
+        <StatusAnnouncer />
 
-      {error === 'mic-permission' ? (
-        <p role="alert">
-          Le micro n’est pas autorisé.{' '}
-          <button type="button" onClick={() => browser.tabs.create({ url: browser.runtime.getURL('/onboarding.html') })}>
-            Autoriser le micro
-          </button>
-        </p>
-      ) : (
-        error && <p role="alert">{error}</p>
-      )}
+        {error === 'mic-permission' ? (
+          <p role="alert" className="alert">
+            <Icon name="alert" />
+            <span>
+              Le micro n’est pas autorisé.{' '}
+              <button type="button" onClick={() => browser.tabs.create({ url: browser.runtime.getURL('/onboarding.html') })}>
+                Autoriser le micro
+              </button>
+            </span>
+          </p>
+        ) : (
+          error && (
+            <p role="alert" className="alert">
+              <Icon name="alert" />
+              <span>{error}</span>
+            </p>
+          )
+        )}
 
-      <MicButton onToggle={() => (usePanelStore.getState().listening ? listener.stopDictation() : dictate())} supported={listener.supported} />
-      <ControlBar triggers={triggers} />
+        <MicButton onToggle={() => (usePanelStore.getState().listening ? listener.stopDictation() : dictate())} supported={listener.supported} />
+        <ControlBar triggers={triggers} />
 
-      {session?.pendingQuestion && <PendingQuestion question={session.pendingQuestion} onReply={reply} />}
+        {session?.pendingQuestion && <PendingQuestion question={session.pendingQuestion} onReply={reply} />}
 
-      <TaskForm onSubmit={startTask} disabled={active} />
+        {!active && <TaskForm onSubmit={startTask} />}
+      </div>
 
       {session && <StepList session={session} />}
 
-      <HistoryList refreshKey={`${session?.id}-${session?.status}`} onRerun={startTask} />
-      <VoiceCommandsHelp triggers={triggers} />
-      <DebugPanel />
+      <div className="panel-sections">
+        <HistoryList refreshKey={`${session?.id}-${session?.status}`} onRerun={startTask} />
+        <VoiceCommandsHelp triggers={triggers} />
+        <DebugPanel />
+      </div>
       <p className="footer-links">
         <a href={browser.runtime.getURL('/options.html')} target="_blank" rel="noreferrer">
-          Réglages
+          <Icon name="settings" /> Réglages
         </a>
       </p>
     </main>

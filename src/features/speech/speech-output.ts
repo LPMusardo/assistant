@@ -13,6 +13,14 @@ export interface SpeechPort {
 
 /** Après la fin d'une phrase, le micro peut encore en capter la fin pendant ce délai. */
 const ECHO_TAIL_MS = 2_500;
+/**
+ * Après la fin d'une phrase, l'assistant est encore considéré « en train de parler » pendant ce délai : le temps
+ * que la reconnaissance finalise le segment où elle a capté la voix (haut-parleurs sans casque).
+ */
+const SPEAKING_TAIL_MS = 1_000;
+/** Écho approximatif : part minimale des mots entendus présents dans une phrase récente de l'assistant. */
+const ECHO_WORD_RATIO = 0.7;
+const ECHO_MIN_WORDS = 3;
 
 /**
  * Sortie vocale unique du background : choisit le synthesizer selon les réglages (lus à chaque phrase, donc
@@ -23,6 +31,7 @@ export class SpeechOutput implements SpeechPort {
   private synthId: TtsProviderId | null = null;
   private recent: { text: string; until: number }[] = [];
   private inFlight = 0;
+  private lastEndedAt = Number.NEGATIVE_INFINITY;
   lastSpoken = '';
 
   constructor(
@@ -33,6 +42,11 @@ export class SpeechOutput implements SpeechPort {
 
   get speaking() {
     return this.inFlight > 0;
+  }
+
+  /** L'assistant parle, ou vient de finir (le micro peut encore être en train de transcrire sa voix). */
+  get speakingNow() {
+    return this.inFlight > 0 || this.now() < this.lastEndedAt + SPEAKING_TAIL_MS;
   }
 
   async speak(text: string, { enqueue = true }: { enqueue?: boolean } = {}): Promise<void> {
@@ -47,7 +61,8 @@ export class SpeechOutput implements SpeechPort {
       await synth.speak(text, { lang: settings.language, rate: settings.ttsRate, enqueue });
     } finally {
       this.inFlight--;
-      entry.until = this.now() + ECHO_TAIL_MS;
+      this.lastEndedAt = this.now();
+      entry.until = this.lastEndedAt + ECHO_TAIL_MS;
     }
   }
 
@@ -55,12 +70,23 @@ export class SpeechOutput implements SpeechPort {
     this.synth?.cancel();
   }
 
-  /** Le texte entendu fait-il partie de ce que l'assistant dit ou vient de dire ? */
+  /**
+   * Le texte entendu fait-il partie de ce que l'assistant dit ou vient de dire ? Tolère une transcription imparfaite
+   * de sa propre voix (« 3 » entendu « trois », mot sauté…) : au-delà de quelques mots, il suffit que la plupart
+   * soient dans une phrase récente.
+   */
   isEcho(heard: string): boolean {
     const said = normalize(heard);
     if (!said) return false;
     const now = this.now();
-    return this.recent.some((r) => r.until > now && ` ${r.text} `.includes(` ${said} `));
+    const words = said.split(' ');
+    return this.recent.some((r) => {
+      if (r.until <= now) return false;
+      if (` ${r.text} `.includes(` ${said} `)) return true;
+      if (words.length < ECHO_MIN_WORDS) return false;
+      const spoken = new Set(r.text.split(' '));
+      return words.filter((w) => spoken.has(w)).length / words.length >= ECHO_WORD_RATIO;
+    });
   }
 
   private synthFor(id: TtsProviderId): SpeechSynthesizer {
