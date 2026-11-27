@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { displayCombo, keyCombo } from './key-combo';
 
 const key = (k: string, mods: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey', boolean>> = {}) => ({
-  key: k, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods,
+  key: k,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  metaKey: false,
+  ...mods,
 });
 
 describe('keyCombo / displayCombo', () => {

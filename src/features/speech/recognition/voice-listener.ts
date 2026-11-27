@@ -138,8 +138,9 @@ export class VoiceListener {
     this.emitState();
   }
 
+  /** Ouvrir la dictée rejoue toujours le bip et relance le délai, même si elle était déjà ouverte. */
   private setDictating(on: boolean) {
-    if (this.dictating === on) return;
+    if (!on && !this.dictating) return;
     this.dictating = on;
     clearTimeout(this.dictationTimer);
     if (on) {

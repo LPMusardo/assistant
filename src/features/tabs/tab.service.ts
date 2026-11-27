@@ -10,9 +10,7 @@ export interface TabInfo {
 export class TabService {
   async list(windowId: number | null): Promise<TabInfo[]> {
     const tabs = await browser.tabs.query(windowId != null ? { windowId } : { currentWindow: true });
-    return tabs
-      .filter((t) => t.id != null)
-      .map((t) => ({ id: t.id!, title: t.title ?? '', url: t.url ?? '', active: !!t.active }));
+    return tabs.filter((t) => t.id != null).map((t) => ({ id: t.id!, title: t.title ?? '', url: t.url ?? '', active: !!t.active }));
   }
 
   async getActive(): Promise<{ tabId: number; windowId: number } | null> {
@@ -51,8 +49,17 @@ export class TabService {
   }
 }
 
-export function normalizeUrl(url: string): string {
+/**
+ * Complète « amazon.fr » en https://amazon.fr. En prod, refuse tout ce qui n'est pas http(s) (javascript:, file:,
+ * data:, chrome://…) : l'URL vient du LLM, qui peut être manipulé par le texte d'une page (injection de prompt).
+ * En dev, tous les schémas sont permis (fichiers locaux, pages de test…).
+ */
+export function normalizeUrl(url: string, { anyScheme = import.meta.env.DEV }: { anyScheme?: boolean } = {}): string {
   const trimmed = url.trim();
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
+  const full = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^[^:/]+:\d+(?:[/?#]|$)/.test(trimmed) ? trimmed : `https://${trimmed}`;
+  if (anyScheme) return full;
+  const { protocol } = new URL(full);
+  if (protocol !== 'https:' && protocol !== 'http:')
+    throw new Error(`Adresse refusée (${protocol}) : seuls les sites web http(s) sont autorisés.`);
+  return full;
 }

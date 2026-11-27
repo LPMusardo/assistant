@@ -1,6 +1,7 @@
 import { browser, type Browser } from 'wxt/browser';
 import { AgentRunner } from '@/features/agent/agent-runner';
 import type { AgentEvent } from '@/features/agent/agent-state';
+import type { UiChannel } from '@/features/actions/action-context';
 import { ActionDispatcher } from '@/features/actions/action-dispatcher';
 import { DomGateway } from '@/features/dom/dom-gateway';
 import { limitSnapshot } from '@/features/dom/snapshot-limit';
@@ -10,7 +11,7 @@ import { SpeechOutput } from '@/features/speech/speech-output';
 import { createSynthesizer } from '@/features/speech/synthesis/synthesizer-factory';
 import { getHistoryRepository } from '@/features/session/history/history-factory';
 import { getOrCreateUserId } from '@/features/session/user-id';
-import { COMMANDS, findCommandByGlobalName, type CommandDefinition } from '@/features/triggers/commands';
+import { findCommandByGlobalName, getCommand } from '@/features/triggers/commands';
 import { routeUtterance } from '@/features/triggers/voice/utterance-router';
 import { getSettings } from '@/shared/config';
 import { logger } from '@/shared/logger';
@@ -36,11 +37,14 @@ export default defineBackground(() => {
     }
   });
 
-  /** Le micro vit dans le panneau : la dictée est demandée au panneau (ou dès qu'il se connecte). */
-  const ui = {
-    startDictation() {
+  /**
+   * Le micro vit dans le panneau : chemin unique pour l'ouvrir (dictée + bip). Panneau fermé : une demande
+   * explicite ou une question attend qu'il se connecte ; une fenêtre de follow-up périmée est abandonnée.
+   */
+  const ui: UiChannel = {
+    listen(reason) {
       if (ports.size > 0) broadcast({ kind: 'command', command: 'start-listening' });
-      else pendingCommand = 'start-listening';
+      else if (reason !== 'follow-up') pendingCommand = 'start-listening';
     },
   };
 
@@ -59,6 +63,7 @@ export default defineBackground(() => {
     createLlm: createLlmProvider,
     getUserId: getOrCreateUserId,
     emit,
+    ui,
   });
   dispatcher.attachAgent(runner);
 
@@ -90,7 +95,7 @@ export default defineBackground(() => {
   browser.commands.onCommand.addListener((name, tab) => {
     const id = findCommandByGlobalName(name);
     if (!id) return;
-    const command: CommandDefinition = COMMANDS[id];
+    const command = getCommand(id);
     // Ouvrir le panneau doit se faire tout de suite (geste utilisateur), avant tout await.
     if (command.opensPanel && ports.size === 0 && tab?.windowId != null) void browser.sidePanel.open({ windowId: tab.windowId });
     void dispatcher.dispatch({ type: command.request.type, args: command.request.args, source: 'keyboard' });

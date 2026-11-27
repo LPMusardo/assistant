@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { browser } from 'wxt/browser';
 import { isActive } from '@/features/agent/agent-state';
-import { COMMAND_IDS, COMMANDS } from '@/features/triggers/commands';
+import { COMMAND_IDS, getCommand } from '@/features/triggers/commands';
 import { keyCombo } from '@/features/triggers/keyboard/key-combo';
 import type { Utterance } from '@/features/triggers/trigger';
 import { agentMessaging } from '@/shared/messaging/protocol';
@@ -19,6 +19,7 @@ import { StepList } from '@/features/ui/components/StepList';
 import { HistoryList } from '@/features/ui/components/HistoryList';
 import { VoiceCommandsHelp } from '@/features/ui/components/VoiceCommandsHelp';
 import { DebugPanel } from '@/features/ui/components/DebugPanel';
+import { ResetButton } from '@/features/ui/components/ResetButton';
 import { Icon } from '@/features/ui/components/Icon';
 
 /** Les transcriptions partent au background, qui décide (commande locale, réponse, tâche, ou rien). */
@@ -38,11 +39,13 @@ export default function App() {
     void act('stop_speaking'); // l'utilisateur veut parler : on coupe la phrase en cours
     listener.dictate();
   }, [listener]);
-  useAgentConnection((cmd) => (cmd === 'start-listening' ? listener.dictate() : listener.stopDictation()));
+  useAgentConnection(() => listener.dictate()); // seule commande : 'start-listening'
 
   // Ouverture du panneau = l'utilisateur veut parler (sauf si une tâche tourne : on ne coupe pas sa voix).
   const dictateRef = useRef(dictate);
-  dictateRef.current = dictate;
+  useLayoutEffect(() => {
+    dictateRef.current = dictate;
+  });
   useEffect(() => {
     void agentMessaging
       .sendMessage('getAgentView')
@@ -58,9 +61,9 @@ export default function App() {
       const id = COMMAND_IDS.find((c) => triggers[c]?.panelKey === combo);
       if (!id) return;
       e.preventDefault();
-      const { request } = COMMANDS[id];
+      const { request } = getCommand(id);
       if (request.type === 'start_dictation') return dictate();
-      void act(request.type, 'args' in request ? request.args : undefined, 'keyboard');
+      void act(request.type, request.args, 'keyboard');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -93,7 +96,10 @@ export default function App() {
           )
         )}
 
-        <MicButton onToggle={() => (usePanelStore.getState().listening ? listener.stopDictation() : dictate())} supported={listener.supported} />
+        <MicButton
+          onToggle={() => (usePanelStore.getState().listening ? listener.stopDictation() : dictate())}
+          supported={listener.supported}
+        />
         <ControlBar triggers={triggers} />
 
         {session?.pendingQuestion && <PendingQuestion question={session.pendingQuestion} onReply={reply} />}
@@ -112,6 +118,7 @@ export default function App() {
         <a href={browser.runtime.getURL('/options.html')} target="_blank" rel="noreferrer">
           <Icon name="settings" /> Réglages
         </a>
+        <ResetButton triggers={triggers} />
       </p>
     </main>
   );

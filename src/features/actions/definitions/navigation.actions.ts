@@ -11,6 +11,16 @@ const withActiveTab = async (ctx: ActionContext, run: (tabId: number) => Promise
   return ok(done);
 };
 
+/** Charge l'URL dans l'onglet actif, ou dans un nouvel onglet (qui devient actif) s'il n'y en a pas. */
+const loadInActiveTab = async (ctx: ActionContext, url: string): Promise<'navigated' | 'opened'> => {
+  if (ctx.session.activeTabId == null) {
+    ctx.session.activeTabId = await ctx.tabs.open(url, ctx.session.windowId);
+    return 'opened';
+  }
+  await ctx.tabs.navigate(ctx.session.activeTabId, url);
+  return 'navigated';
+};
+
 export const navigate = defineAction({
   schema: z.object({ type: z.literal('navigate'), url: z.string().min(1) }),
   category: 'navigation',
@@ -20,12 +30,8 @@ export const navigate = defineAction({
   changesPage: true,
   manualFeedback: (a, o) => (o.success ? `J’ouvre ${a.url}.` : o.message),
   async execute(a, ctx) {
-    if (ctx.session.activeTabId == null) {
-      ctx.session.activeTabId = await ctx.tabs.open(a.url, ctx.session.windowId);
-      return ok(`Nouvel onglet ouvert sur ${a.url}.`);
-    }
-    await ctx.tabs.navigate(ctx.session.activeTabId, a.url);
-    return ok(`Navigation vers ${a.url}.`);
+    const how = await loadInActiveTab(ctx, a.url);
+    return ok(how === 'opened' ? `Nouvel onglet ouvert sur ${a.url}.` : `Navigation vers ${a.url}.`);
   },
 });
 
@@ -69,9 +75,7 @@ export const webSearch = defineAction({
   changesPage: true,
   manualFeedback: (a, o) => (o.success ? `Je cherche ${a.query}.` : o.message),
   async execute(a, ctx) {
-    const url = SEARCH_URL + encodeURIComponent(a.query);
-    if (ctx.session.activeTabId == null) ctx.session.activeTabId = await ctx.tabs.open(url, ctx.session.windowId);
-    else await ctx.tabs.navigate(ctx.session.activeTabId, url);
+    await loadInActiveTab(ctx, SEARCH_URL + encodeURIComponent(a.query));
     return ok(`Recherche web lancée : « ${a.query} ». Les résultats s'affichent dans l'onglet actif.`);
   },
 });

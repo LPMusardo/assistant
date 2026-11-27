@@ -6,7 +6,11 @@ function setup() {
   let now = 0;
   let finish!: () => void;
   const synth = { id: 'fake', speak: vi.fn(() => new Promise<void>((r) => (finish = r))), cancel: vi.fn() };
-  const out = new SpeechOutput(async () => DEFAULT_SETTINGS, () => synth, () => now);
+  const out = new SpeechOutput(
+    async () => DEFAULT_SETTINGS,
+    () => synth,
+    () => now,
+  );
   return { out, synth, finish: () => finish(), advance: (ms: number) => (now += ms) };
 }
 

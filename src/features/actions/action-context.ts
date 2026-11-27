@@ -7,6 +7,19 @@ import type { Settings } from '@/shared/config';
 import type { ActionOutcome } from '@/shared/result';
 import type { AgentAction } from './action.schema';
 
+/**
+ * Pourquoi le micro s'ouvre (dictée + bip) :
+ * - user : demandé explicitement (« assistant », Alt+Maj+V, bouton) ;
+ * - question : l'assistant attend une réponse (ask_user / confirm), même en silence ;
+ * - follow-up : fin de tâche (done, échec, stop) — optionnelle, annulée par « silence ».
+ */
+export type ListenReason = 'user' | 'question' | 'follow-up';
+
+/** Ouverture du micro dans le panneau : chemin unique pour tous les déclencheurs. */
+export interface UiChannel {
+  listen(reason: ListenReason): void;
+}
+
 /** Canal vers l'utilisateur pendant une tâche (voix + panel). */
 export interface UserChannel {
   say(text: string): Promise<void>;
@@ -19,11 +32,15 @@ export interface AgentControl {
   view(): AgentSession | null;
   start(goal: string): Promise<string>;
   stop(): Promise<void>;
+  /** Remise à zéro : abandonne la tâche en cours sans rien annoncer, efface son checkpoint et tout l'historique. */
+  reset(): Promise<void>;
   pause(): Promise<ActionOutcome>;
   resume(): Promise<ActionOutcome>;
   /** false si aucune question n'attend de réponse. */
   reply(text: string): boolean;
   silence(): Promise<void>;
+  /** Consigne dictée pendant une pause : ajoutée à la tâche, qui reprend. */
+  instruct(text: string): Promise<ActionOutcome>;
   /** Ajoute à l'historique de la tâche une action faite par l'utilisateur (le LLM la verra à la reprise). */
   recordManualStep(action: AgentAction, outcome: ActionOutcome, source: TriggerSource): Promise<void>;
 }
@@ -39,5 +56,5 @@ export interface ActionContext {
   settings: Settings;
   signal: AbortSignal;
   source: TriggerSource;
-  ui: { startDictation(): void };
+  ui: UiChannel;
 }

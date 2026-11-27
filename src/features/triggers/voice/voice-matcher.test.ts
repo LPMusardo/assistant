@@ -102,7 +102,10 @@ describe('matchCommand — mot d’appel « assistant »', () => {
     expect(id('assistant', 'running')).toBeNull();
   });
   it('suivi d’une demande : lance la tâche', () => {
-    expect(matchCommand(final('Assistant, achète des bottes.'), 'stopped')).toMatchObject({ id: 'task', args: { goal: 'achète des bottes' } });
+    expect(matchCommand(final('Assistant, achète des bottes.'), 'stopped')).toMatchObject({
+      id: 'task',
+      args: { goal: 'achète des bottes' },
+    });
     expect(matchCommand(final('dis assistant cherche un vol pour Lyon'), 'idle')?.args).toEqual({ goal: 'cherche un vol pour Lyon' });
     expect(id('assistant achète des bottes', 'running')).toBeNull();
   });

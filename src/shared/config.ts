@@ -1,11 +1,14 @@
-import { storage } from "wxt/utils/storage";
-import { DEFAULT_TRIGGERS, type Triggers } from "@/features/triggers/commands";
+import { storage } from 'wxt/utils/storage';
+import { DEFAULT_TRIGGERS, type Triggers } from '@/features/triggers/commands';
 
-export type SttProviderId = "web-speech";
-export type TtsProviderId = "chrome-tts";
-export type LlmProviderId = "n8n-direct";
+export type SttProviderId = 'web-speech';
+export type TtsProviderId = 'chrome-tts';
+export type LlmProviderId = 'n8n-direct';
 /** always-on : le micro écoute en permanence les commandes locales (panneau ouvert) ; push-to-talk : seulement sur demande. */
-export type ListeningMode = "always-on" | "push-to-talk";
+export type ListeningMode = 'always-on' | 'push-to-talk';
+
+/** Bornes de Settings.ttsRate (réglages et commandes « plus vite » / « moins vite »). */
+export const TTS_RATE_RANGE = { min: 0.5, max: 2.5, step: 0.1 } as const;
 
 export interface Settings {
   llmProvider: LlmProviderId;
@@ -47,19 +50,19 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  llmProvider: "n8n-direct",
-  n8nWebhookUrl: "http://localhost:5678/webhook/agent-decide",
-  n8nAuthHeaderName: "X-Agent-Key",
-  n8nAuthHeaderValue: "",
-  sttProvider: "web-speech",
-  ttsProvider: "chrome-tts",
-  language: "fr-FR",
+  llmProvider: 'n8n-direct',
+  n8nWebhookUrl: 'http://localhost:5678/webhook/agent-decide',
+  n8nAuthHeaderName: 'X-Agent-Key',
+  n8nAuthHeaderValue: '',
+  sttProvider: 'web-speech',
+  ttsProvider: 'chrome-tts',
+  language: 'fr-FR',
   ttsRate: 1.1,
   maxSteps: 30,
   quietMode: false,
   autoListenAfterTask: true,
   triggers: DEFAULT_TRIGGERS,
-  listeningMode: "always-on",
+  listeningMode: 'always-on',
   // Throttling actif par défaut en dev uniquement (clé API gratuite).
   llmMinIntervalMs: import.meta.env.DEV ? 4000 : 0,
   llmMaxCallsPerMinute: import.meta.env.DEV ? 3 : 0,
@@ -67,7 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   llmMaxExtractChars: import.meta.env.DEV ? 4_000 : 8_000,
 };
 
-export const settingsItem = storage.defineItem<Settings>("local:settings", {
+export const settingsItem = storage.defineItem<Settings>('local:settings', {
   fallback: DEFAULT_SETTINGS,
 });
 

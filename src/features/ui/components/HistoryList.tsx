@@ -10,7 +10,8 @@ export function HistoryList({ refreshKey, onRerun }: { refreshKey: string; onRer
   useEffect(() => {
     void getOrCreateUserId()
       .then((id) => getHistoryRepository().list(id, 15))
-      .then(setSessions);
+      .then(setSessions)
+      .catch(() => setSessions([]));
   }, [refreshKey]);
 
   if (!sessions.length) return null;

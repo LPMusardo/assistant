@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { defineAction } from '../define-action';
 import { extractActivePage } from './page.actions';
 import { isActive } from '@/features/agent/agent-state';
-import { COMMAND_IDS, COMMANDS } from '@/features/triggers/commands';
-import { settingsItem, withDefaults } from '@/shared/config';
+import { COMMAND_IDS, getCommand } from '@/features/triggers/commands';
+import { settingsItem, TTS_RATE_RANGE, withDefaults } from '@/shared/config';
 import { fail, ok } from '@/shared/result';
 
 /** Actions de contrôle : jamais proposées au LLM, déclenchées par l'utilisateur (voix, clavier, boutons). */
@@ -46,6 +46,29 @@ export const stopTask = defineAction({
   },
 });
 
+/** Remise à zéro : tâche en cours abandonnée et historique effacé (les réglages ne sont pas touchés). */
+export const resetAssistant = defineAction({
+  schema: z.object({ type: z.literal('reset') }),
+  category: 'control',
+  label: 'Tout effacer',
+  availability: 'always',
+  manualFeedback: 'outcome',
+  async execute(_a, ctx) {
+    await ctx.agent.reset();
+    return ok('Tâche en cours et historique effacés.');
+  },
+});
+
+/** Consigne dictée pendant une pause (« plutôt la version rouge ») : ajoutée à la tâche, qui reprend. */
+export const instructTask = defineAction({
+  schema: z.object({ type: z.literal('instruct_task'), text: z.string().trim().min(1) }),
+  category: 'control',
+  label: 'Donner une consigne',
+  availability: 'always',
+  manualFeedback: 'outcome',
+  execute: (a, ctx) => ctx.agent.instruct(a.text),
+});
+
 export const resumeTask = defineAction({
   schema: z.object({ type: z.literal('resume_task') }),
   category: 'control',
@@ -75,9 +98,7 @@ export const silence = defineAction({
     await ctx.agent.silence();
     const session = ctx.agent.view();
     return ok(
-      session && isActive(session.status)
-        ? 'Silence : je ne lis plus les étapes, seulement les questions et le résultat.'
-        : 'Silence.',
+      session && isActive(session.status) ? 'Silence : je ne lis plus les étapes, seulement les questions et le résultat.' : 'Silence.',
     );
   },
 });
@@ -118,12 +139,15 @@ export const help = defineAction({
   manualFeedback: 'outcome',
   async execute(_a, ctx) {
     const lines = COMMAND_IDS.flatMap((id) => {
-      const phrase = (ctx.settings.triggers[id]?.voice ?? COMMANDS[id].defaults.voice)[0];
+      const command = getCommand(id);
+      const phrase = (ctx.settings.triggers[id]?.voice ?? command.defaults.voice)[0];
       if (!phrase) return [];
-      const arg = 'argument' in COMMANDS[id] ? ` ${(COMMANDS[id] as { argument: { hint: string } }).argument.hint}` : '';
-      return [`« ${phrase} »${arg} : ${COMMANDS[id].label.toLowerCase()}`];
+      const arg = command.argument ? ` ${command.argument.hint}` : '';
+      return [`« ${phrase} »${arg} : ${command.label.toLowerCase()}`];
     });
-    return ok(`Vous pouvez dire, à tout moment : ${lines.join(' ; ')}. Pour une nouvelle demande, dites « assistant » ou appuyez sur Alt+Maj+V.`);
+    return ok(
+      `Vous pouvez dire, à tout moment : ${lines.join(' ; ')}. Pour une nouvelle demande, dites « assistant » ou appuyez sur Alt+Maj+V.`,
+    );
   },
 });
 
@@ -166,9 +190,13 @@ const changeRate = (delta: number) =>
     availability: 'always',
     manualFeedback: 'outcome',
     async execute(_a, ctx) {
-      const ttsRate = Math.round(Math.min(2.5, Math.max(0.5, ctx.settings.ttsRate + delta)) * 10) / 10;
+      const ttsRate = Math.round(Math.min(TTS_RATE_RANGE.max, Math.max(TTS_RATE_RANGE.min, ctx.settings.ttsRate + delta)) * 10) / 10;
       await settingsItem.setValue(withDefaults({ ...ctx.settings, ttsRate }));
-      return ok(ttsRate === ctx.settings.ttsRate ? `Vitesse déjà au ${delta > 0 ? 'maximum' : 'minimum'}.` : `D’accord, vitesse ${String(ttsRate).replace('.', ',')}.`);
+      return ok(
+        ttsRate === ctx.settings.ttsRate
+          ? `Vitesse déjà au ${delta > 0 ? 'maximum' : 'minimum'}.`
+          : `D’accord, vitesse ${String(ttsRate).replace('.', ',')}.`,
+      );
     },
   });
 export const speechFaster = changeRate(+RATE_STEP);
@@ -182,7 +210,7 @@ export const startDictation = defineAction({
   manualFeedback: 'none',
   async execute(_a, ctx) {
     ctx.speech.cancel();
-    ctx.ui.startDictation();
+    ctx.ui.listen('user');
     return ok('Je vous écoute.');
   },
 });

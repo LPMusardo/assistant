@@ -1,8 +1,7 @@
-import { COMMAND_IDS, COMMANDS, type AgentStateFilter, type CommandDefinition, type CommandId, type Triggers } from '../commands';
+import { COMMAND_IDS, getCommand, type AgentStateFilter, type CommandDefinition, type CommandId, type Triggers } from '../commands';
 import type { Utterance } from '../trigger';
+import { isActive, type AgentStatus } from '@/features/agent/agent-state';
 import { normalize, normalizeUtterance } from './normalize';
-
-export type AgentStatusLike = 'idle' | 'running' | 'paused' | 'awaiting_user' | 'done' | 'failed' | 'stopped';
 
 export interface CommandMatch {
   id: CommandId;
@@ -17,16 +16,14 @@ export interface MatchOptions {
   bargeIn?: boolean;
 }
 
-const ACTIVE: ReadonlySet<AgentStatusLike> = new Set(['running', 'paused', 'awaiting_user']);
-
-export function stateMatches(filter: AgentStateFilter = 'any', status: AgentStatusLike): boolean {
+export function stateMatches(filter: AgentStateFilter = 'any', status: AgentStatus): boolean {
   switch (filter) {
     case 'any':
       return true;
     case 'active':
-      return ACTIVE.has(status);
+      return isActive(status);
     case 'idle':
-      return !ACTIVE.has(status);
+      return !isActive(status);
     case 'running':
       return status === 'running';
     case 'paused':
@@ -42,14 +39,14 @@ export function stateMatches(filter: AgentStateFilter = 'any', status: AgentStat
  */
 export function matchCommand(
   utterance: Pick<Utterance, 'text' | 'isFinal' | 'mode'>,
-  status: AgentStatusLike,
+  status: AgentStatus,
   triggers: Partial<Triggers> = {},
   { bargeIn = false }: MatchOptions = {},
 ): CommandMatch | null {
   const said = normalizeUtterance(utterance.text);
   if (!said) return null;
   for (const id of COMMAND_IDS) {
-    const command: CommandDefinition = COMMANDS[id];
+    const command = getCommand(id);
     const { voice } = command;
     if (bargeIn && !voice.bargeIn) continue;
     if (!utterance.isFinal && !voice.onPartial) continue;
@@ -59,7 +56,8 @@ export function matchCommand(
     for (const phrase of phrases) {
       const args = matchPhrase(command, phrase, said, utterance.text);
       if (args) return { id, command, args: { ...command.request.args, ...args } };
-      if (bargeIn && !command.argument && said.endsWith(` ${phrase}`)) return { id, command, args: { ...command.request.args }, tail: phrase };
+      if (bargeIn && !command.argument && said.endsWith(` ${phrase}`))
+        return { id, command, args: { ...command.request.args }, tail: phrase };
     }
   }
   return null;

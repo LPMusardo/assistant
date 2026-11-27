@@ -3,7 +3,6 @@ import { Readability } from '@mozilla/readability';
 import type { PageDriver, PageSnapshot, ScrollRequest } from '../page-driver';
 import { errorMessage, fail, ok, type ActionOutcome } from '@/shared/result';
 
-
 /**
  * Stratégie par défaut : délègue extraction + actions à @page-agent/page-controller (MIT, alibaba/page-agent).
  * Les index renvoyés par getSnapshot() sont ceux attendus par click/type/selectOption.
@@ -44,9 +43,7 @@ export class PageControllerDriver implements PageDriver {
   }
 
   scroll({ direction, amount = 'page' }: ScrollRequest) {
-    return this.safe(() =>
-      this.controller.scroll({ down: direction === 'down', numPages: amount === 'half' ? 0.5 : 1 }),
-    );
+    return this.safe(() => this.controller.scroll({ down: direction === 'down', numPages: amount === 'half' ? 0.5 : 1 }));
   }
 
   async pressKey(key: string): Promise<ActionOutcome> {
@@ -66,7 +63,10 @@ export class PageControllerDriver implements PageDriver {
   async extractContent(): Promise<ActionOutcome> {
     try {
       const article = new Readability(document.cloneNode(true) as Document).parse();
-      const text = (article?.textContent ?? document.body.innerText).replace(/\s+\n/g, '\n').replace(/[ \t]+/g, ' ').trim();
+      const text = (article?.textContent ?? document.body.innerText)
+        .replace(/\s+\n/g, '\n')
+        .replace(/[ \t]+/g, ' ')
+        .trim();
       const title = article?.title ? `Titre: ${article.title}\n` : '';
       return ok(title + text); // tronqué côté background selon Settings.llmMaxExtractChars
     } catch (e) {

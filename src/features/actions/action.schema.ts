@@ -4,8 +4,6 @@ import { AgentActionSchema } from './action-registry';
 export { AgentActionSchema };
 
 export type AgentAction = z.infer<typeof AgentActionSchema>;
-export type ActionType = AgentAction['type'];
-export type ActionOf<T extends ActionType> = Extract<AgentAction, { type: T }>;
 
 export const AgentDecisionSchema = z.object({
   /** Raisonnement court du LLM (journalisé, non lu à voix haute). */
@@ -16,8 +14,6 @@ export const AgentDecisionSchema = z.object({
 });
 
 export type AgentDecision = z.infer<typeof AgentDecisionSchema>;
-
-export const TERMINAL_ACTIONS: ReadonlySet<string> = new Set(['done', 'fail']);
 
 export class DecisionParseError extends Error {
   constructor(
@@ -36,9 +32,7 @@ export function parseDecision(raw: unknown): AgentDecision {
   const value = typeof raw === 'string' ? extractJson(raw) : raw;
   const result = AgentDecisionSchema.safeParse(value);
   if (!result.success) {
-    const issues = result.error.issues
-      .map((i) => `${i.path.join('.') || '(racine)'}: ${i.message}`)
-      .join('; ');
+    const issues = result.error.issues.map((i) => `${i.path.join('.') || '(racine)'}: ${i.message}`).join('; ');
     throw new DecisionParseError(`Réponse LLM invalide: ${issues}`, stringify(raw));
   }
   return result.data;

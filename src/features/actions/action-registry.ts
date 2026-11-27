@@ -14,19 +14,49 @@ import * as control from './definitions/control.actions';
 
 /** Actions proposées au LLM (chacune a un `llmDoc`). L'ordre est celui de la documentation envoyée au LLM. */
 export const LLM_ACTIONS = [
-  page.click, page.typeText, page.selectOption, page.scroll, page.pressKey, page.extractContent,
-  nav.navigate, nav.goBack, nav.goForward, nav.reload, nav.webSearch,
-  tabs.openTab, tabs.switchTab, tabs.closeTab, tabs.listTabs,
-  dialog.saveNote, dialog.askUser, dialog.confirm, dialog.speak,
-  lifecycle.done, lifecycle.failTask,
+  page.click,
+  page.typeText,
+  page.selectOption,
+  page.scroll,
+  page.pressKey,
+  page.extractContent,
+  nav.navigate,
+  nav.goBack,
+  nav.goForward,
+  nav.reload,
+  nav.webSearch,
+  tabs.openTab,
+  tabs.switchTab,
+  tabs.closeTab,
+  tabs.listTabs,
+  dialog.saveNote,
+  dialog.askUser,
+  dialog.confirm,
+  dialog.speak,
+  lifecycle.done,
+  lifecycle.failTask,
 ] as const;
 
 /** Actions réservées aux déclencheurs humains (voix, clavier, boutons). */
 export const CONTROL_ACTIONS = [
   tabs.cycleTab,
-  control.startTask, control.reply, control.stopTask, control.resumeTask, control.togglePause,
-  control.silence, control.stopSpeaking, control.repeatLast, control.help, control.whereAmI, control.readPage,
-  control.speechFaster, control.speechSlower, control.startDictation, control.dismiss,
+  control.startTask,
+  control.reply,
+  control.instructTask,
+  control.stopTask,
+  control.resumeTask,
+  control.togglePause,
+  control.silence,
+  control.stopSpeaking,
+  control.repeatLast,
+  control.help,
+  control.whereAmI,
+  control.readPage,
+  control.speechFaster,
+  control.speechSlower,
+  control.startDictation,
+  control.dismiss,
+  control.resetAssistant,
 ] as const;
 
 export const ALL_ACTIONS: readonly AnyActionDefinition[] = [...LLM_ACTIONS, ...CONTROL_ACTIONS];
@@ -39,10 +69,7 @@ export const getAction = (type: string): AnyActionDefinition | undefined => BY_T
 type SchemasOf<T extends readonly AnyActionDefinition[]> = { -readonly [K in keyof T]: T[K]['schema'] };
 
 /** Union zod des actions que le LLM a le droit de demander (les actions de contrôle en sont exclues). */
-export const AgentActionSchema = z.discriminatedUnion(
-  'type',
-  LLM_ACTIONS.map((d) => d.schema) as unknown as SchemasOf<typeof LLM_ACTIONS>,
-);
+export const AgentActionSchema = z.discriminatedUnion('type', LLM_ACTIONS.map((d) => d.schema) as unknown as SchemasOf<typeof LLM_ACTIONS>);
 
 /** Documentation des actions, injectée dans l'observation envoyée au LLM (source unique : les définitions). */
 export function renderActionsDoc(): string {

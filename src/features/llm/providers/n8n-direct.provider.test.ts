@@ -3,9 +3,16 @@ import { N8nDirectProvider } from './n8n-direct.provider';
 import type { DecideRequest } from '../llm.service';
 
 const req = { goal: 'g', observation: 'o' } as DecideRequest;
-const provider = new N8nDirectProvider({ n8nWebhookUrl: 'http://n8n/webhook', n8nAuthHeaderName: 'X-Agent-Key', n8nAuthHeaderValue: 'secret' });
+const provider = new N8nDirectProvider({
+  n8nWebhookUrl: 'http://n8n/webhook',
+  n8nAuthHeaderName: 'X-Agent-Key',
+  n8nAuthHeaderValue: 'secret',
+});
 const mockFetch = (body: unknown, status = 200) =>
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })),
+  );
 
 afterEach(() => vi.unstubAllGlobals());
 

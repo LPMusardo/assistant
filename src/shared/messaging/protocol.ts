@@ -29,6 +29,4 @@ export const agentMessaging = defineExtensionMessaging<AgentProtocol>();
 export const AGENT_PORT_NAME = 'agent-events';
 
 /** Messages poussés du background vers le panel via le port. */
-export type PortMessage =
-  | { kind: 'event'; event: AgentEvent }
-  | { kind: 'command'; command: 'start-listening' | 'stop-listening' };
+export type PortMessage = { kind: 'event'; event: AgentEvent } | { kind: 'command'; command: 'start-listening' };

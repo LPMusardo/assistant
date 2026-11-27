@@ -1,4 +1,4 @@
-import type { ActionContext, AgentControl } from './action-context';
+import type { ActionContext, AgentControl, UiChannel } from './action-context';
 import type { AgentAction } from './action.schema';
 import { getAction } from './action-registry';
 import type { AnyActionDefinition } from './define-action';
@@ -16,7 +16,7 @@ export interface DispatcherDeps {
   speech: SpeechPort;
   getSettings(): Promise<Settings>;
   emit(event: AgentEvent): void;
-  ui: ActionContext['ui'];
+  ui: UiChannel;
 }
 
 /** Ce que la boucle agent attend de l'exécuteur (permet de la tester sans le registre complet). */
@@ -63,7 +63,11 @@ export class ActionDispatcher implements ActionExecutor {
 
     const parsed = definition.schema.safeParse({ ...request.args, type: request.type });
     if (!parsed.success) {
-      return this.report(definition, request, fail(`Commande incomplète : ${parsed.error.issues.map((i: { message: string }) => i.message).join(', ')}`));
+      return this.report(
+        definition,
+        request,
+        fail(`Commande incomplète : ${parsed.error.issues.map((i: { message: string }) => i.message).join(', ')}`),
+      );
     }
 
     const task = agent.view();

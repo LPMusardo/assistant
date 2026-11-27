@@ -1,6 +1,7 @@
 import type { AgentAction } from '@/features/actions/action.schema';
 import { getAction } from '@/features/actions/action-registry';
 import type { AgentStatus } from '@/features/agent/agent-state';
+import { clip } from '@/shared/text';
 import type { IconName } from './components/Icon';
 
 /** Ton visuel d'un statut : pilote la couleur (classe `tone-…`). */
@@ -43,8 +44,6 @@ const ACTION_ICON: Record<string, IconName> = {
 
 export const actionIcon = (type: string): IconName => ACTION_ICON[type] ?? 'pointer';
 
-const clip = (s: string, max = 60) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
-
 /** Libellé lisible d'une action : « Aller sur un site · amazon.fr » plutôt que navigate(url="…"). */
 export function actionLabel(action: AgentAction | { type: string }): string {
   const { type, ...args } = action as { type: string } & Record<string, unknown>;
@@ -52,7 +51,7 @@ export function actionLabel(action: AgentAction | { type: string }): string {
   const detail = ['url', 'query', 'text', 'value', 'key', 'question', 'summary', 'content', 'reason']
     .map((k) => args[k])
     .find((v): v is string => typeof v === 'string' && v.length > 0);
-  if (detail) return `${label} · « ${clip(detail)} »`;
+  if (detail) return `${label} · « ${clip(detail, 60)} »`;
   if (typeof args.index === 'number') return `${label} · élément ${args.index}`;
   return label;
 }

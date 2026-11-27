@@ -4,6 +4,6 @@ import type { AgentSession } from '@/features/agent/agent-state';
 export interface HistoryRepository {
   save(session: AgentSession): Promise<void>;
   list(userId: string, limit?: number): Promise<AgentSession[]>;
-  get(id: string): Promise<AgentSession | undefined>;
-  remove(id: string): Promise<void>;
+  /** Efface tout l'historique de l'utilisateur. */
+  clear(userId: string): Promise<void>;
 }

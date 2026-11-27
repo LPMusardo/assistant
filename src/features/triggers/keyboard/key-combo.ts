@@ -8,4 +8,8 @@ export function keyCombo(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | '
 const KEY_LABEL: Record<string, string> = { Control: 'Ctrl', Shift: 'Maj', Escape: 'Échap', Meta: 'Cmd', ' ': 'Espace' };
 
 /** Affichage en français : "Shift+Escape" → "Maj+Échap". */
-export const displayCombo = (combo: string) => combo.split('+').map((k) => KEY_LABEL[k] ?? k).join('+');
+export const displayCombo = (combo: string) =>
+  combo
+    .split('+')
+    .map((k) => KEY_LABEL[k] ?? k)
+    .join('+');

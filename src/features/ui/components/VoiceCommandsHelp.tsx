@@ -1,11 +1,11 @@
-import { COMMAND_CATEGORY_LABEL, COMMAND_IDS, COMMANDS, type CommandDefinition, type Triggers } from '@/features/triggers/commands';
+import { COMMAND_CATEGORY_LABEL, COMMAND_IDS, getCommand, type Triggers } from '@/features/triggers/commands';
 import { Icon } from './Icon';
 
 /** Liste des commandes vocales, générée depuis le catalogue (et les phrases réglées par l'utilisateur). */
 export function VoiceCommandsHelp({ triggers }: { triggers: Triggers }) {
   const byCategory = Map.groupBy(
     COMMAND_IDS.filter((id) => (triggers[id]?.voice ?? []).length > 0),
-    (id) => COMMANDS[id].category,
+    (id) => getCommand(id).category,
   );
   const helpPhrase = triggers.help?.voice[0];
   return (
@@ -23,7 +23,7 @@ export function VoiceCommandsHelp({ triggers }: { triggers: Triggers }) {
           <h3>{COMMAND_CATEGORY_LABEL[category]}</h3>
           <ul>
             {ids.map((id) => {
-              const command: CommandDefinition = COMMANDS[id];
+              const command = getCommand(id);
               return (
                 <li key={id}>
                   <strong>« {triggers[id].voice[0]} »</strong>

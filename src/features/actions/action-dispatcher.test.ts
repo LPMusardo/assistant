@@ -23,13 +23,22 @@ function setup(status: AgentStatus | null) {
     view: () => session,
     start: vi.fn(async () => 'id'),
     stop: vi.fn(async () => undefined),
+    reset: vi.fn(async () => undefined),
     pause: vi.fn(async () => ok('Pause demandée')),
     resume: vi.fn(async () => ok('Je reprends.')),
     reply: vi.fn(() => true),
     silence: vi.fn(async () => undefined),
+    instruct: vi.fn(async () => ok('Bien noté, je reprends.')),
     recordManualStep: vi.fn(async () => undefined),
   } satisfies AgentControl;
-  const d = new ActionDispatcher({ dom, tabs, speech, getSettings: async () => DEFAULT_SETTINGS, emit: () => undefined, ui: { startDictation: vi.fn() } });
+  const d = new ActionDispatcher({
+    dom,
+    tabs,
+    speech,
+    getSettings: async () => DEFAULT_SETTINGS,
+    emit: () => undefined,
+    ui: { listen: vi.fn() },
+  });
   d.attachAgent(agent);
   return { d, dom, tabs, agent, spoken };
 }

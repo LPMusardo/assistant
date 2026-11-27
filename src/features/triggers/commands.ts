@@ -62,7 +62,11 @@ export interface CommandDefinition {
 const rest = (raw: string) => raw.replace(/[.!?]+$/, '').trim() || null;
 
 const domain = (raw: string) => {
-  const url = raw.toLowerCase().replace(/\s+(?:point|dot)\s+/g, '.').replace(/\s+/g, '').replace(/[.!?]+$/, '');
+  const url = raw
+    .toLowerCase()
+    .replace(/\s+(?:point|dot)\s+/g, '.')
+    .replace(/\s+/g, '')
+    .replace(/[.!?]+$/, '');
   return /^(?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?$/.test(url) ? url : null;
 };
 
@@ -75,11 +79,12 @@ export const COMMANDS = {
   // --- Contrôle de la tâche ---
   dictate: {
     label: 'Parler à l’assistant',
-    description: 'Ouvre le micro pour une demande (lancer une tâche, répondre).',
+    description: 'Ouvre le micro pour une demande (lancer une tâche, répondre, donner une consigne pendant une pause).',
     category: 'control',
     request: { type: 'start_dictation' },
     // Pas onPartial : le début de « assistant, achète… » ouvrirait la dictée et couperait la phrase (commande task).
-    voice: { match: 'exact', when: 'idle' },
+    // Aussi en pause (dicter une consigne) et pendant une question.
+    voice: { match: 'exact', when: 'not-running' },
     defaults: voice(ASSISTANT_PHRASES),
     global: { name: 'toggle-listening', suggestedKey: 'Alt+Shift+V' },
     opensPanel: true,
@@ -118,10 +123,37 @@ export const COMMANDS = {
     request: { type: 'dismiss' },
     voice: { match: 'exact', modes: ['dictation'], when: 'idle' },
     defaults: voice([
-      'non', 'non merci', 'merci', 'merci c’est tout', 'c’est tout', 'c’est tout merci', 'ce sera tout', 'rien',
-      'plus rien', 'rien d’autre', 'non rien', 'au revoir', 'à plus tard', 'plus tard', 'ça ira', 'c’est bon',
-      'j’ai fini', 'terminé', 'terminée',
+      'non',
+      'non merci',
+      'merci',
+      'merci c’est tout',
+      'c’est tout',
+      'c’est tout merci',
+      'ce sera tout',
+      'rien',
+      'plus rien',
+      'rien d’autre',
+      'non rien',
+      'au revoir',
+      'à plus tard',
+      'plus tard',
+      'ça ira',
+      'c’est bon',
+      'j’ai fini',
+      'terminé',
+      'terminée',
     ]),
+  },
+
+  reset: {
+    label: 'Tout effacer',
+    description: 'Abandonne la tâche en cours et efface tout l’historique (les réglages sont conservés).',
+    category: 'control',
+    request: { type: 'reset' },
+    // Pas de phrase par défaut : bouton du panneau et raccourci clavier seulement (phrases ajoutables dans les réglages).
+    voice: { match: 'exact' },
+    defaults: voice([], 'Alt+Shift+Backspace'),
+    global: { name: 'reset-assistant' },
   },
 
   // --- Voix ---
@@ -327,4 +359,4 @@ export const COMMAND_CATEGORY_LABEL: Record<CommandCategory, string> = {
 
 /** Commande liée à un raccourci global Chrome. */
 export const findCommandByGlobalName = (name: string): CommandId | undefined =>
-  COMMAND_IDS.find((id) => (COMMANDS[id] as CommandDefinition).global?.name === name);
+  COMMAND_IDS.find((id) => getCommand(id).global?.name === name);

@@ -2,16 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_TRIGGERS } from '../commands';
 import type { Utterance } from '../trigger';
 import { routeUtterance } from './utterance-router';
-import type { AgentStatusLike } from './voice-matcher';
+import type { AgentStatus } from '@/features/agent/agent-state';
 
 const say = (text: string, mode: Utterance['mode'] = 'dictation', isFinal = true): Utterance => ({ id: '1:0', text, isFinal, mode });
-const route = (u: Utterance, status: AgentStatusLike = 'idle', isEcho = false, triggers = DEFAULT_TRIGGERS) =>
+const route = (u: Utterance, status: AgentStatus = 'idle', isEcho = false, triggers = DEFAULT_TRIGGERS) =>
   routeUtterance(u, { status, isEcho: () => isEcho, assistantSpeaking: false }, triggers);
 const type = (r: ReturnType<typeof routeUtterance>) => (r.kind === 'dispatch' ? r.request.type : r.kind);
 
 describe('routeUtterance — dictée', () => {
   it('démarre une tâche quand rien ne tourne', () => {
-    expect(route(say('achète des bottes'))).toEqual({ kind: 'dispatch', request: { type: 'start_task', args: { goal: 'achète des bottes' }, source: 'voice' } });
+    expect(route(say('achète des bottes'))).toEqual({
+      kind: 'dispatch',
+      request: { type: 'start_task', args: { goal: 'achète des bottes' }, source: 'voice' },
+    });
     expect(type(route(say('achète des bottes'), 'done'))).toBe('start_task');
   });
   it('« stop » / « arrête » stoppe une tâche active', () => {
@@ -19,12 +22,28 @@ describe('routeUtterance — dictée', () => {
     expect(type(route(say('arrête tout'), 'awaiting_user'))).toBe('stop_task');
   });
   it('répond à une question en attente', () => {
-    expect(route(say('oui'), 'awaiting_user')).toEqual({ kind: 'dispatch', request: { type: 'reply', args: { text: 'oui' }, source: 'voice' } });
+    expect(route(say('oui'), 'awaiting_user')).toEqual({
+      kind: 'dispatch',
+      request: { type: 'reply', args: { text: 'oui' }, source: 'voice' },
+    });
     expect(type(route(say('non merci'), 'awaiting_user'))).toBe('reply');
   });
   it('signale occupé pendant une tâche', () => {
     expect(route(say('autre chose'), 'running')).toEqual({ kind: 'busy' });
     expect(route(say('rien'), 'running')).toEqual({ kind: 'busy' });
+  });
+  it('en pause : une demande dictée devient une consigne, une phrase entendue en écoute permanente est ignorée', () => {
+    expect(route(say('plutôt la version rouge'), 'paused')).toEqual({
+      kind: 'dispatch',
+      request: { type: 'instruct_task', args: { text: 'plutôt la version rouge' }, source: 'voice' },
+    });
+    expect(route(say('plutôt la version rouge', 'command'), 'paused')).toEqual({ kind: 'ignore', reason: 'not-a-command' });
+    expect(type(route(say('reprends', 'command'), 'paused'))).toBe('resume_task');
+  });
+  it('« assistant » ouvre la dictée aussi en pause, pas pendant que l’agent agit', () => {
+    expect(type(route(say('assistant', 'command'), 'paused'))).toBe('start_dictation');
+    expect(type(route(say('assistant', 'command'), 'idle'))).toBe('start_dictation');
+    expect(route(say('assistant', 'command'), 'running')).toEqual({ kind: 'ignore', reason: 'not-a-command' });
   });
   it('clôt la conversation sur une formule de fin quand rien ne tourne', () => {
     for (const t of ['non merci', 'Non, merci.', 'c’est tout', "C'est tout merci", 'rien', 'au revoir', 'non']) {
@@ -70,7 +89,7 @@ describe('routeUtterance — écoute permanente', () => {
 
 describe('routeUtterance — pendant que l’assistant parle (haut-parleurs)', () => {
   const spoken = 'je clique sur le bouton suivant';
-  const speaking = (u: Utterance, status: AgentStatusLike = 'running') =>
+  const speaking = (u: Utterance, status: AgentStatus = 'running') =>
     routeUtterance(u, { status, isEcho: (t) => ` ${spoken} `.includes(` ${t.toLowerCase()} `), assistantSpeaking: true }, DEFAULT_TRIGGERS);
 
   it('n’envoie pas de réponse ni de tâche : ce serait sa propre voix mal transcrite', () => {
@@ -103,7 +122,11 @@ describe('routeUtterance — nouvelle tâche après un stop', () => {
     });
   });
   it('ignoré pendant que l’assistant parle', () => {
-    const r = routeUtterance(say('assistant', 'command'), { status: 'stopped', isEcho: () => false, assistantSpeaking: true }, DEFAULT_TRIGGERS);
+    const r = routeUtterance(
+      say('assistant', 'command'),
+      { status: 'stopped', isEcho: () => false, assistantSpeaking: true },
+      DEFAULT_TRIGGERS,
+    );
     expect(r).toEqual({ kind: 'ignore', reason: 'speaking' });
   });
 });

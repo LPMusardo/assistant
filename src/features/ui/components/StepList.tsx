@@ -79,6 +79,20 @@ export function StepList({ session }: { session: AgentSession }) {
                     <dl>
                       <dt>Pensée</dt>
                       <dd>{s.decision.thought || '—'}</dd>
+                      {s.spoken && (
+                        <>
+                          <dt>Prononcé</dt>
+                          <dd>
+                            {s.spoken.length === 0
+                              ? 'Rien'
+                              : s.spoken.map((t, k) => (
+                                  <p key={k} className="step-spoken">
+                                    « {t} »
+                                  </p>
+                                ))}
+                          </dd>
+                        </>
+                      )}
                       <dt>Action</dt>
                       <dd>
                         <code>{describeAction(s.decision.action)}</code>

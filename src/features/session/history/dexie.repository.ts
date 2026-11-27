@@ -27,11 +27,7 @@ export class DexieHistoryRepository implements HistoryRepository {
       .toArray();
   }
 
-  get(id: string) {
-    return this.db.sessions.get(id);
-  }
-
-  async remove(id: string) {
-    await this.db.sessions.delete(id);
+  async clear(userId: string) {
+    await this.db.sessions.where('userId').equals(userId).delete();
   }
 }

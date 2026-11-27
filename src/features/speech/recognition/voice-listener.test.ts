@@ -27,8 +27,13 @@ function setup(mode: 'always-on' | 'push-to-talk') {
   const rec = new FakeRecognizer();
   const utterances: Utterance[] = [];
   const errors: string[] = [];
-  const listener = new VoiceListener(rec, { onUtterance: (u) => utterances.push(u), onState: () => undefined, onError: (e) => errors.push(e) }, { lang: 'fr-FR', mode });
-  return { rec, listener, utterances, errors };
+  const cues: string[] = [];
+  const listener = new VoiceListener(
+    rec,
+    { onUtterance: (u) => utterances.push(u), onState: () => undefined, onError: (e) => errors.push(e), onCue: (c) => cues.push(c) },
+    { lang: 'fr-FR', mode },
+  );
+  return { rec, listener, utterances, errors, cues };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -53,6 +58,21 @@ describe('VoiceListener', () => {
     t.rec.say('achète des bottes');
     t.rec.say('descends', true, 1);
     expect(t.utterances.map((u) => u.mode)).toEqual(['dictation', 'command']);
+  });
+
+  it('bip à chaque ouverture du micro, même déjà ouvert, avec un délai relancé', () => {
+    const t = setup('always-on');
+    t.listener.start();
+    t.listener.dictate();
+    vi.advanceTimersByTime(10_000);
+    t.listener.dictate();
+    expect(t.cues).toEqual(['start', 'start']);
+    vi.advanceTimersByTime(10_000); // 20 s après la 1re ouverture, 10 s après la 2de : toujours en dictée
+    t.rec.say('achète des bottes');
+    expect(t.utterances.at(-1)?.mode).toBe('dictation');
+    expect(t.cues).toEqual(['start', 'start', 'stop']);
+    t.listener.stopDictation(); // déjà fermée : pas de second bip de fin
+    expect(t.cues).toEqual(['start', 'start', 'stop']);
   });
 
   it('push-to-talk : pas d’écoute avant dictate(), une phrase en dictée', () => {

@@ -15,7 +15,7 @@ const TRAILING_FILLER = / (?:s'il te plait|s'il vous plait|stp|svp)$/;
 /** normalize() + retrait des mots d'adresse et de politesse qui ne changent pas la commande. */
 export function normalizeUtterance(text: string): string {
   let said = normalize(text);
-  for (let prev = ''; prev !== said; ) {
+  for (let prev = ''; prev !== said;) {
     prev = said;
     said = said.replace(LEADING_FILLER, '').replace(TRAILING_FILLER, '').trim();
   }

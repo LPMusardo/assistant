@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createRecognizer } from '@/features/speech/recognition/recognizer-factory';
 import { VoiceListener } from '@/features/speech/recognition/voice-listener';
 import type { Utterance } from '@/features/triggers/trigger';
@@ -9,7 +9,9 @@ import { earcon } from '../earcons';
 /** Micro du panneau : écoute permanente des commandes + dictée sur demande (voir VoiceListener). */
 export function useListener(settings: Settings, onUtterance: (u: Utterance) => void) {
   const onUtteranceRef = useRef(onUtterance);
-  onUtteranceRef.current = onUtterance;
+  useLayoutEffect(() => {
+    onUtteranceRef.current = onUtterance;
+  });
   const listenerRef = useRef<VoiceListener | null>(null);
   const { sttProvider, language, listeningMode } = settings;
 
@@ -49,7 +51,6 @@ export function useListener(settings: Settings, onUtterance: (u: Utterance) => v
         listenerRef.current?.dictate();
       },
       stopDictation: () => listenerRef.current?.stopDictation(),
-      toggle: () => (usePanelStore.getState().listening ? listenerRef.current?.stopDictation() : listenerRef.current?.dictate()),
     }),
     [supported],
   );

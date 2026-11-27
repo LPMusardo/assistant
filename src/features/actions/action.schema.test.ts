@@ -8,7 +8,8 @@ describe('parseDecision', () => {
   });
 
   it('extrait le JSON entouré de fences markdown et de texte', () => {
-    const raw = 'Voici :\n```json\n{"thought":"x","speak":"Je cherche","action":{"type":"type","index":0,"text":"bottes","submit":true}}\n```';
+    const raw =
+      'Voici :\n```json\n{"thought":"x","speak":"Je cherche","action":{"type":"type","index":0,"text":"bottes","submit":true}}\n```';
     const d = parseDecision(raw);
     expect(d.speak).toBe('Je cherche');
     expect(d.action).toMatchObject({ type: 'type', text: 'bottes', submit: true });

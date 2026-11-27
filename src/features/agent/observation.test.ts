@@ -50,12 +50,25 @@ describe('detectLoop', () => {
 describe('renderObservation', () => {
   it('contient objectif, onglets, notes et page', () => {
     const session: AgentSession = {
-      id: 's', userId: 'u', goal: 'acheter des bottes 42', status: 'running', startedAt: 0,
-      activeTabId: 7, windowId: 1, steps: [], notes: ['Fnac : 89 €'],
+      id: 's',
+      userId: 'u',
+      goal: 'acheter des bottes 42',
+      status: 'running',
+      startedAt: 0,
+      activeTabId: 7,
+      windowId: 1,
+      steps: [],
+      notes: ['Fnac : 89 €'],
     };
     const text = renderObservation({
       session,
-      snapshot: { url: 'https://shop.test', title: 'Shop', header: 'Page info', content: '[0]<button>Rechercher</button>', footer: '[End of page]' },
+      snapshot: {
+        url: 'https://shop.test',
+        title: 'Shop',
+        header: 'Page info',
+        content: '[0]<button>Rechercher</button>',
+        footer: '[End of page]',
+      },
       tabs: [{ id: 7, title: 'Shop', url: 'https://shop.test', active: true }],
       maxSteps: 30,
       warning: 'attention',
@@ -75,20 +88,37 @@ describe('renderObservation', () => {
   };
   it('liste les tâches précédentes de la conversation', () => {
     const session: AgentSession = {
-      id: 's', userId: 'u', goal: 'ajoute-le au panier', status: 'running', startedAt: 0,
-      activeTabId: null, windowId: null, steps: [], notes: [],
+      id: 's',
+      userId: 'u',
+      goal: 'ajoute-le au panier',
+      status: 'running',
+      startedAt: 0,
+      activeTabId: null,
+      windowId: null,
+      steps: [],
+      notes: [],
       previousTasks: [
         { goal: 'cherche des bottes', status: 'done', summary: 'Bottes Aigle à 89 €' },
         { goal: 'compare avec la Fnac', status: 'failed' },
       ],
     };
     const text = renderObservation({ ...base, session });
-    expect(text).toContain('# Tâches précédentes (même conversation)\n1. cherche des bottes → réussie : Bottes Aigle à 89 €\n2. compare avec la Fnac → échouée');
+    expect(text).toContain(
+      '# Tâches précédentes (même conversation)\n1. cherche des bottes → réussie : Bottes Aigle à 89 €\n2. compare avec la Fnac → échouée',
+    );
     expect(text.indexOf('Tâches précédentes')).toBeLessThan(text.indexOf("Objectif de l'utilisateur"));
   });
   it('omet la section sans tâche précédente', () => {
     const session: AgentSession = {
-      id: 's', userId: 'u', goal: 'g', status: 'running', startedAt: 0, activeTabId: null, windowId: null, steps: [], notes: [],
+      id: 's',
+      userId: 'u',
+      goal: 'g',
+      status: 'running',
+      startedAt: 0,
+      activeTabId: null,
+      windowId: null,
+      steps: [],
+      notes: [],
     };
     expect(renderObservation({ ...base, session })).not.toContain('Tâches précédentes');
   });

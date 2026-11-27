@@ -3,6 +3,7 @@ import type { PageSnapshot } from '@/features/dom/page-driver';
 import type { TabInfo } from '@/features/tabs/tab.service';
 import type { AgentAction } from '@/features/actions/action.schema';
 import { renderActionsDoc } from '@/features/actions/action-registry';
+import { clip } from '@/shared/text';
 
 /** Nombre d'étapes récentes gardées en détail ; les plus anciennes sont résumées en une ligne. */
 export const RECENT_STEPS = 6;
@@ -19,14 +20,18 @@ export function describeAction(a: AgentAction | { type: string }): string {
 export function compactHistory(steps: AgentStep[], recent = RECENT_STEPS): string {
   if (steps.length === 0) return '(aucune action pour le moment)';
   const cut = Math.max(0, steps.length - recent);
-  const old = steps.slice(0, cut).map((s) => `#${s.index} ${describeAction(s.decision.action)}${byUser(s)} → ${s.outcome.success ? 'OK' : 'ÉCHEC'}`);
-  const fresh = steps.slice(cut).map((s) =>
-    [
-      `#${s.index} [${s.url}] ${describeAction(s.decision.action)}${byUser(s)}`,
-      `   pensée: ${s.decision.thought || '-'}`,
-      `   résultat: ${s.outcome.success ? 'OK' : 'ÉCHEC'} — ${s.decision.action.type === 'extract_content' ? s.outcome.message : clip(s.outcome.message, MAX_RESULT_CHARS)}`,
-    ].join('\n'),
-  );
+  const old = steps
+    .slice(0, cut)
+    .map((s) => `#${s.index} ${describeAction(s.decision.action)}${byUser(s)} → ${s.outcome.success ? 'OK' : 'ÉCHEC'}`);
+  const fresh = steps
+    .slice(cut)
+    .map((s) =>
+      [
+        `#${s.index} [${s.url}] ${describeAction(s.decision.action)}${byUser(s)}`,
+        `   pensée: ${s.decision.thought || '-'}`,
+        `   résultat: ${s.outcome.success ? 'OK' : 'ÉCHEC'} — ${s.decision.action.type === 'extract_content' ? s.outcome.message : clip(s.outcome.message, MAX_RESULT_CHARS)}`,
+      ].join('\n'),
+    );
   return [...(old.length ? ['(étapes anciennes résumées)', ...old] : []), ...fresh].join('\n');
 }
 
@@ -47,14 +52,20 @@ export function renderObservation(args: {
   tabs: TabInfo[];
   maxSteps: number;
   warning?: string;
+  /** L'utilisateur a demandé le silence (ou mode discret) : le LLM ne parle que si c'est important. */
+  silenced?: boolean;
 }): string {
-  const { session, snapshot, tabs, maxSteps, warning } = args;
-  const tabsText = tabs
-    .map((t) => `- ${t.id}${t.id === session.activeTabId ? ' (ACTIF pour toi)' : ''}: ${t.title} — ${t.url}`)
-    .join('\n');
+  const { session, snapshot, tabs, maxSteps, warning, silenced } = args;
+  const tabsText = tabs.map((t) => `- ${t.id}${t.id === session.activeTabId ? ' (ACTIF pour toi)' : ''}: ${t.title} — ${t.url}`).join('\n');
   return [
     session.previousTasks?.length ? `# Tâches précédentes (même conversation)\n${renderPreviousTasks(session.previousTasks)}` : '',
     `# Objectif de l'utilisateur\n${session.goal}`,
+    session.instructions?.length
+      ? `# Consignes de l'utilisateur (données en cours de tâche, à respecter)\n${session.instructions.map((c, i) => `${i + 1}. ${c.text}`).join('\n')}`
+      : '',
+    silenced
+      ? "# Mode silence\nL'utilisateur a demandé le silence : laisse « speak » vide. N'utilise l'action speak que pour une information importante qu'il doit entendre tout de suite."
+      : '',
     `# Étape\n${session.steps.length + 1} / ${maxSteps}`,
     `# Actions disponibles (une seule par réponse, dans le champ "action")\n${renderActionsDoc()}`,
     `# Onglets ouverts\n${tabsText || '(aucun)'}`,
@@ -73,8 +84,4 @@ function renderPreviousTasks(tasks: PreviousTask[]): string {
   return tasks
     .map((t, i) => `${i + 1}. ${t.goal} → ${STATUS_LABEL[t.status] ?? t.status}${t.summary ? ` : ${clip(t.summary, 500)}` : ''}`)
     .join('\n');
-}
-
-function clip(text: string, max: number) {
-  return text.length <= max ? text : `${text.slice(0, max)}…`;
 }

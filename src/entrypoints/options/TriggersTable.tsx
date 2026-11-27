@@ -1,11 +1,13 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { browser } from 'wxt/browser';
-import {
-  COMMAND_CATEGORY_LABEL, COMMAND_IDS, COMMANDS, type CommandDefinition, type CommandId, type Trigger, type Triggers,
-} from '@/features/triggers/commands';
+import { COMMAND_CATEGORY_LABEL, COMMAND_IDS, getCommand, type CommandId, type Trigger, type Triggers } from '@/features/triggers/commands';
 import { displayCombo, keyCombo } from '@/features/triggers/keyboard/key-combo';
 
-const parsePhrases = (text: string) => text.split(',').map((p) => p.trim()).filter(Boolean);
+const parsePhrases = (text: string) =>
+  text
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
 
 /** Tableau commande × déclencheurs. Les raccourcis globaux sont en lecture seule (gérés par Chrome). */
 export function TriggersTable({ value, onChange }: { value: Triggers; onChange(t: Triggers): void }) {
@@ -25,16 +27,13 @@ export function TriggersTable({ value, onChange }: { value: Triggers; onChange(t
     if (combo) update(id, { panelKey: combo });
   };
 
-  const byCategory = Map.groupBy(COMMAND_IDS, (id) => COMMANDS[id].category);
+  const byCategory = Map.groupBy(COMMAND_IDS, (id) => getCommand(id).category);
 
   return (
     <table className="triggers">
       <caption>
         <h2>Commandes et déclencheurs</h2>
-        <p>
-          Ces commandes sont reconnues localement, sans appel à l’IA. En écoute permanente, elles marchent sans appuyer
-          sur « Parler ».
-        </p>
+        <p>Ces commandes sont reconnues localement, sans appel à l’IA. En écoute permanente, elles marchent sans appuyer sur « Parler ».</p>
       </caption>
       <thead>
         <tr>
@@ -56,7 +55,7 @@ export function TriggersTable({ value, onChange }: { value: Triggers; onChange(t
             </th>
           </tr>
           {ids.map((id) => {
-            const command: CommandDefinition = COMMANDS[id];
+            const command = getCommand(id);
             const trigger = value[id] ?? command.defaults;
             const matchHint = command.argument
               ? `la phrase commence par l’une d’elles, ${command.argument.hint}`

@@ -21,6 +21,8 @@ npm run dev                   # dev build with HMR, launches Chrome with the ext
 npm run build                 # → .output/chrome-mv3 (load unpacked in chrome://extensions)
 npm run compile               # typecheck (tsc --noEmit)
 npm test                      # vitest run (jsdom)
+npm run lint                  # eslint (typescript-eslint + react-hooks) ; lint:fix pour corriger
+npm run format                # prettier --write (format:check en CI) ; les .md ne sont pas formatés
 npx vitest run src/features/actions/action.schema.test.ts   # single test file
 npx vitest run -t "name"      # single test by name
 ```
@@ -37,10 +39,12 @@ Three runtime contexts, connected by typed messaging (`shared/messaging/protocol
 
 Agent loop (`features/agent/agent-runner.ts`): snapshot → `limitSnapshot` (truncate to `llmMaxPageChars`) → `renderObservation` (pre-renders the full prompt text: goal, tabs, notes, compacted history, page) → `LlmProvider.decide` → zod validation (`parseDecision`) → `ActionDispatcher.execute` → checkpoint → wait for page settle (if the action's definition has `changesPage`). Details worth knowing:
 - Session is checkpointed in `chrome.storage.session` (`session.store.ts`) and `runner.restoreCheckpoint()` restarts it after the SW is killed; history goes to IndexedDB via Dexie.
-- Pause: `pause()` sets a flag; the loop stops at `pauseGate` before the next step (status `paused`) until `resume()`/`stop()`. While paused (or awaiting a reply) the user may run browser actions by hand; the dispatcher records them as steps with `source` (`voice`/`keyboard`/`ui`), rendered « fait par l'utilisateur » for the LLM.
+- Pause: `pause()` sets a flag; the loop stops at `pauseGate` before the next step (status `paused`) until `resume()`/`stop()`. While paused (or awaiting a reply) the user may run browser actions by hand; the dispatcher records them as steps with `source` (`voice`/`keyboard`/`ui`), rendered « fait par l'utilisateur » for the LLM. A free phrase dictated while paused → `instruct_task` → `runner.instruct()` stores it in `session.instructions` (rendered « Consignes de l'utilisateur ») and resumes; in `command` mode it is ignored. « assistant » (`dictate`) works when `not-running`.
 - One retry on `DecisionParseError` with the error fed back to the LLM; loop detection (`detectLoop`) warns at 3 repeats, aborts at 5; `maxSteps` cap.
 - `ask_user` / `confirm` suspend the loop on a promise resolved by the `reply` action (voice follow-up, typed answer or Oui/Non buttons).
-- Conversation mode: after `done`/`fail` (not a user `stop`), `finish()` appends "Que voulez-vous faire maintenant ?" and emits `listen` once TTS ends, so the panel reopens the mic (setting `autoListenAfterTask`). `start()` carries the last tasks (≤3, ended < 30 min ago, falling back to history after an SW restart) into `previousTasks` + `notes`, rendered as "Tâches précédentes" in the observation. "non merci" / "c'est tout" → `dismiss` command (dictation mode, idle only).
+- Listen windows (mic + earcon, replayed on every opening): one path, `ui.listen(reason)` (`UiChannel` in `action-context.ts`, implemented in `background.ts`, shared by dispatcher and runner). Reasons: `user` (« assistant », Alt+Maj+V), `question` (after an `ask_user`/`confirm` is read, even in silence), `follow-up` (end of task). Panel closed: `user`/`question` are queued until it connects, `follow-up` is dropped. The runner's `speakThenListen()` opens the window only once TTS ends.
+- Silence: step announcements muted until the end of the task, the observation gets « # Mode silence » (LLM keeps `speak` empty, uses the `speak` action only for important info); questions and result are still read. A silence said while the result is being read cancels the follow-up window (`silenceEpoch`).
+- Conversation mode: after `done`/`fail` **and a user `stop`** (stop cancels TTS first), `finish()` appends "Que voulez-vous faire maintenant ?" and opens a `follow-up` window once TTS ends (setting `autoListenAfterTask`). `start()` carries the last tasks (≤3, ended < 30 min ago, falling back to history after an SW restart) into `previousTasks` + `notes`, rendered as "Tâches précédentes" in the observation. "non merci" / "c'est tout" → `dismiss` command (dictation mode, idle only).
 
 ### Actions vs triggers (keep them decoupled)
 
@@ -48,7 +52,7 @@ Agent loop (`features/agent/agent-runner.ts`): snapshot → `limitSnapshot` (tru
 
 - **Actions** = `defineAction({ schema, category, label, llmDoc?, availability, changesPage?, manualFeedback?, execute })` in `features/actions/definitions/*.actions.ts`, listed once in `action-registry.ts`:
   - `LLM_ACTIONS` (have `llmDoc`) build `AgentActionSchema` (what the LLM may return) **and** `renderActionsDoc()`, injected in every observation as « # Actions disponibles ». The n8n prompt no longer lists actions.
-  - `CONTROL_ACTIONS` (stop_task, toggle_pause, resume_task, silence, stop_speaking, repeat_last, help, where_am_i, read_page, speech_faster/slower, start_task, reply, start_dictation, dismiss, cycle_tab) are never offered to the LLM.
+  - `CONTROL_ACTIONS` (stop_task, toggle_pause, resume_task, silence, stop_speaking, repeat_last, help, where_am_i, read_page, speech_faster/slower, start_task, reply, instruct_task, start_dictation, dismiss, reset, cycle_tab) are never offered to the LLM.
   - `availability`: `always` | `manual-when-idle` (humans can't drive the browser while the agent is `running` → « dites pause d'abord ») | `llm-only` (done, fail, ask_user, confirm, save_note).
   - `ActionContext` gives `session` (the task, or an ephemeral one on the active tab), `dom`, `tabs`, `speech`, `agent` (`AgentControl`, implemented by `AgentRunner`), `settings`, `source`, `ui`.
 - **Triggers** = `features/triggers/`:

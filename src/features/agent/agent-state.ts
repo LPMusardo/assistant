@@ -21,6 +21,8 @@ export interface AgentStep {
   outcome: ActionOutcome;
   /** Qui a déclenché l'action (absent = LLM, pour l'historique existant). */
   source?: TriggerSource;
+  /** Ce qui a réellement été prononcé à l'utilisateur pendant l'étape (absent = étape manuelle ou historique ancien). */
+  spoken?: string[];
 }
 
 export interface AgentSession {
@@ -41,6 +43,8 @@ export interface AgentSession {
   previousTasks?: PreviousTask[];
   /** Question en attente de réponse vocale. */
   pendingQuestion?: { kind: 'ask' | 'confirm'; text: string };
+  /** Consignes dictées par l'utilisateur pendant une pause (« plutôt la version rouge »). */
+  instructions?: { at: number; text: string }[];
 }
 
 export interface PreviousTask {
@@ -53,13 +57,11 @@ export interface PreviousTask {
 export type AgentView = { session: AgentSession | null };
 
 export type AgentEvent =
-  | { type: 'session'; session: AgentSession }
+  /** null : plus de session (après une remise à zéro). */
+  | { type: 'session'; session: AgentSession | null }
   | { type: 'speak'; text: string }
   /** Message affiché sans être lu (retour d'une commande silencieuse). */
   | { type: 'notice'; text: string }
-  /** La question a fini d'être lue : le panel peut ouvrir le micro sans capter la synthèse. */
-  | { type: 'listen' }
-  | { type: 'error'; message: string }
   /** Appel au LLM : en cours, ou en pause à cause du throttling (waitMs = durée de la pause). */
   | { type: 'llm'; state: 'idle' | 'thinking' | 'throttled'; waitMs?: number };
 

@@ -1,6 +1,5 @@
 import { isActive } from '@/features/agent/agent-state';
-import type { CommandDefinition, CommandId, Triggers } from '@/features/triggers/commands';
-import { COMMANDS } from '@/features/triggers/commands';
+import { getCommand, type CommandId, type Triggers } from '@/features/triggers/commands';
 import { displayCombo } from '@/features/triggers/keyboard/key-combo';
 import { act } from '../actions';
 import { usePanelStore } from '../store';
@@ -12,9 +11,14 @@ export function ControlBar({ triggers }: { triggers: Triggers }) {
   if (!isActive(status)) return null;
   const button = (id: CommandId, icon: IconName, className = '') => {
     const key = triggers[id]?.panelKey;
-    const { request, label }: CommandDefinition = COMMANDS[id];
+    const { request, label } = getCommand(id);
     return (
-      <button type="button" className={`with-icon ${className}`} onClick={() => act(request.type, request.args)} aria-keyshortcuts={key || undefined}>
+      <button
+        type="button"
+        className={`with-icon ${className}`}
+        onClick={() => act(request.type, request.args)}
+        aria-keyshortcuts={key || undefined}
+      >
         <Icon name={icon} />
         <span>
           {label}

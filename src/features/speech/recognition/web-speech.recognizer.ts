@@ -21,8 +21,9 @@ type Ctor = new () => SpeechRecognitionLike;
  */
 export class WebSpeechRecognizer implements SpeechRecognizer {
   readonly id = 'web-speech';
-  private readonly Ctor: Ctor | undefined = (globalThis as unknown as { SpeechRecognition?: Ctor; webkitSpeechRecognition?: Ctor })
-    .SpeechRecognition ?? (globalThis as unknown as { webkitSpeechRecognition?: Ctor }).webkitSpeechRecognition;
+  private readonly Ctor: Ctor | undefined =
+    (globalThis as unknown as { SpeechRecognition?: Ctor; webkitSpeechRecognition?: Ctor }).SpeechRecognition ??
+    (globalThis as unknown as { webkitSpeechRecognition?: Ctor }).webkitSpeechRecognition;
   private current: SpeechRecognitionLike | null = null;
 
   get isSupported() {

@@ -34,9 +34,8 @@ function Onboarding() {
         <li>Alt+Maj+S ou Échap dans le panneau : arrêter la tâche en cours</li>
         <li>Alt+Maj+P : mettre en pause / reprendre ; Alt+Maj+M : silence</li>
         <li>
-          Panneau ouvert, je reconnais en permanence les commandes courtes sans les envoyer à l’IA : « stop »,
-          « silence », « pause », « reprends », « descends », « retour », « où suis-je », « lis la page »… Dites « aide »
-          pour la liste.
+          Panneau ouvert, je reconnais en permanence les commandes courtes sans les envoyer à l’IA : « stop », « silence », « pause », «
+          reprends », « descends », « retour », « où suis-je », « lis la page »… Dites « aide » pour la liste.
         </li>
       </ul>
     </main>

@@ -1,6 +1,6 @@
 import { DecisionParseError, type AgentAction, type AgentDecision } from '@/features/actions/action.schema';
 import type { ActionExecutor } from '@/features/actions/action-dispatcher';
-import type { ActionContext, AgentControl, UserChannel } from '@/features/actions/action-context';
+import type { ActionContext, AgentControl, ListenReason, UiChannel, UserChannel } from '@/features/actions/action-context';
 import { getAction } from '@/features/actions/action-registry';
 import type { DomGateway } from '@/features/dom/dom-gateway';
 import type { PageSnapshot } from '@/features/dom/page-driver';
@@ -14,7 +14,7 @@ import type { TriggerSource } from '@/features/triggers/trigger';
 import type { Settings } from '@/shared/config';
 import { errorMessage, fail, ok, type ActionOutcome } from '@/shared/result';
 import { logger } from '@/shared/logger';
-import { isActive, type AgentEvent, type AgentSession, type AgentStatus, type PreviousTask } from './agent-state';
+import { isActive, type AgentEvent, type AgentSession, type AgentStatus, type AgentStep, type PreviousTask } from './agent-state';
 import { detectLoop, renderObservation } from './observation';
 
 export interface AgentDeps {
@@ -27,6 +27,8 @@ export interface AgentDeps {
   createLlm(settings: Settings, onWait?: (ms: number) => void): LlmProvider;
   getUserId(): Promise<string>;
   emit(event: AgentEvent): void;
+  /** Ouvre le micro du panneau (dictée + bip). */
+  ui: UiChannel;
 }
 
 /** Une tâche terminée depuis moins longtemps que ça fait partie de la même conversation. */
@@ -35,6 +37,16 @@ export const CONVERSATION_WINDOW_MS = 30 * 60_000;
 export const MAX_PREVIOUS_TASKS = 3;
 export const NEXT_TASK_PROMPT = 'Que voulez-vous faire maintenant ?';
 export const PAUSED_PROMPT = 'Tâche en pause. Vous pouvez naviguer vous-même ; dites « reprends » pour continuer.';
+
+/** État d'une tâche partagé par ses étapes (créé par loop()). */
+interface TaskRun {
+  session: AgentSession;
+  settings: Settings;
+  llm: LlmProvider;
+  signal: AbortSignal;
+  /** Textes réellement prononcés pendant l'étape en cours (affichés dans les détails de l'étape). */
+  spoken: string[];
+}
 
 class StoppedError extends Error {
   constructor() {
@@ -55,6 +67,8 @@ export class AgentRunner implements AgentControl {
   /** Pause demandée : prise en compte au début de l'étape suivante (l'étape en cours se termine). */
   private pauseRequested = false;
   private releasePause: (() => void) | null = null;
+  /** Incrémenté à chaque « silence » : une fenêtre de follow-up demandée avant est annulée. */
+  private silenceEpoch = 0;
 
   constructor(private readonly deps: AgentDeps) {}
 
@@ -63,7 +77,11 @@ export class AgentRunner implements AgentControl {
   }
 
   async start(goal: string): Promise<string> {
-    if (this.session && isActive(this.session.status)) await this.stop();
+    if (this.session && isActive(this.session.status)) {
+      // Remplacée (ex. « Relancer » dans l'historique) : pas de « Que voulez-vous faire maintenant ? », on enchaîne.
+      this.interruptLoop();
+      await this.finish('stopped', 'Remplacée par une nouvelle tâche.', { announce: false });
+    }
     this.muted = false;
     this.pauseRequested = false;
     const active = await this.deps.tabs.getActive();
@@ -123,10 +141,21 @@ export class AgentRunner implements AgentControl {
 
   async stop(): Promise<void> {
     if (!this.session || !isActive(this.session.status)) return;
-    this.abort?.abort();
-    this.pendingReply?.reject(new StoppedError());
-    this.pendingReply = null;
+    this.interruptLoop();
     await this.finish('stopped', 'Tâche arrêtée à votre demande.');
+  }
+
+  async reset(): Promise<void> {
+    this.interruptLoop();
+    // Plus de session : la boucle interrompue ne persiste ni ne finalise plus rien (persist/finish sont sans effet).
+    this.session = null;
+    this.muted = false;
+    this.pauseRequested = false;
+    this.silenceEpoch++; // annule une fenêtre de follow-up en attente
+    this.deps.speech.cancel();
+    const userId = await this.deps.getUserId();
+    await Promise.all([sessionStore.clear(), this.deps.history.clear(userId)]);
+    this.deps.emit({ type: 'session', session: null });
   }
 
   async pause(): Promise<ActionOutcome> {
@@ -157,7 +186,16 @@ export class AgentRunner implements AgentControl {
   /** Coupe la synthèse en cours sans arrêter la tâche. */
   async silence(): Promise<void> {
     if (this.session && isActive(this.session.status)) this.muted = true;
+    this.silenceEpoch++;
     this.deps.speech.cancel();
+  }
+
+  async instruct(text: string): Promise<ActionOutcome> {
+    const s = this.session;
+    if (!s || s.status !== 'paused') return fail('Aucune tâche en pause.');
+    (s.instructions ??= []).push({ at: Date.now(), text });
+    const resumed = await this.resume();
+    return resumed.success ? ok('Bien noté, je reprends.') : resumed;
   }
 
   reply(text: string): boolean {
@@ -175,57 +213,20 @@ export class AgentRunner implements AgentControl {
     const s = this.session;
     if (!s || !isActive(s.status)) return;
     const tab = (await this.deps.tabs.list(s.windowId)).find((t) => t.id === s.activeTabId);
-    s.steps.push({
-      index: s.steps.length + 1,
-      at: Date.now(),
-      tabId: s.activeTabId,
-      url: tab?.url ?? '',
-      decision: { thought: '', action },
-      outcome,
-      source,
-    });
-    await this.persist();
+    await this.appendStep(s, { url: tab?.url ?? '', decision: { thought: '', action }, outcome, source });
   }
 
   private async loop(): Promise<void> {
     const session = this.session!;
     const abort = (this.abort = new AbortController());
     const settings = await this.deps.getSettings();
-    const emitLlm = (state: 'idle' | 'thinking' | 'throttled', waitMs?: number) => this.deps.emit({ type: 'llm', state, waitMs });
-    const llm = this.deps.createLlm(settings, (ms) => (ms > 0 ? emitLlm('throttled', ms) : emitLlm('thinking')));
-    const say = (text: string, force = false) => {
-      this.deps.emit({ type: 'speak', text });
-      if (force || (!settings.quietMode && !this.muted)) return this.deps.speech.speak(text);
-      return Promise.resolve();
-    };
-    const user: UserChannel = {
-      say: (text) => say(text, true),
-      ask: (kind, text, signal) => {
-        if (signal.aborted) return Promise.reject(new StoppedError());
-        session.status = 'awaiting_user';
-        session.pendingQuestion = { kind, text };
-        void this.persist();
-        void say(text, true).then(() => !signal.aborted && this.deps.emit({ type: 'listen' }));
-        return new Promise<string>((resolve, reject) => (this.pendingReply = { resolve, reject }));
-      },
-    };
-    const ctx = (): ActionContext => ({
-      session,
-      dom: this.deps.dom,
-      tabs: this.deps.tabs,
-      speech: this.deps.speech,
-      user,
-      agent: this,
-      settings,
-      signal: abort.signal,
-      source: 'llm',
-      ui: { startDictation: () => this.deps.emit({ type: 'listen' }) },
-    });
+    const llm = this.deps.createLlm(settings, (ms) => (ms > 0 ? this.emitLlm('throttled', ms) : this.emitLlm('thinking')));
+    const run: TaskRun = { session, settings, llm, signal: abort.signal, spoken: [] };
 
     let lastError: string | undefined;
     try {
       while (!abort.signal.aborted) {
-        await this.pauseGate(session, abort.signal, () => say(PAUSED_PROMPT, true));
+        await this.pauseGate(session, abort.signal, () => this.say(run, PAUSED_PROMPT, true));
 
         if (session.steps.length >= settings.maxSteps) {
           return await this.finish('failed', `J'ai atteint la limite de ${settings.maxSteps} étapes sans terminer.`);
@@ -234,35 +235,11 @@ export class AgentRunner implements AgentControl {
           return await this.finish('failed', 'Je tourne en rond sur cette page, je préfère m’arrêter.');
         }
 
-        await this.ensureActiveTab(session);
-        const snapshot = limitSnapshot(await this.snapshot(session), settings.llmMaxPageChars);
-        const tabs = await this.deps.tabs.list(session.windowId);
-        const warning = [
-          detectLoop(session.steps) && 'Tu as répété la même action 3 fois sans effet. Change de stratégie (autre élément, scroll, autre page) ou demande à l’utilisateur.',
-          lastError && `Ta réponse précédente était invalide : ${lastError}. Réponds uniquement avec le JSON demandé.`,
-        ]
-          .filter(Boolean)
-          .join('\n');
-
-        let decision: AgentDecision;
-        emitLlm('thinking');
+        let next: { decision: AgentDecision; url: string };
         try {
-          decision = await llm.decide(
-            {
-              userId: session.userId,
-              sessionId: session.id,
-              stepIndex: session.steps.length,
-              goal: session.goal,
-              language: settings.language,
-              observation: renderObservation({ session, snapshot, tabs, maxSteps: settings.maxSteps, warning: warning || undefined }),
-              context: { url: snapshot.url, title: snapshot.title, tabs, notes: session.notes, lastError },
-            },
-            abort.signal,
-          );
+          next = await this.decideNext(run, lastError);
           lastError = undefined;
-          emitLlm('idle');
         } catch (e) {
-          emitLlm('idle');
           if (abort.signal.aborted) throw new StoppedError();
           if (e instanceof DecisionParseError && !lastError) {
             lastError = e.message; // un seul retry avec le message d'erreur
@@ -271,26 +248,17 @@ export class AgentRunner implements AgentControl {
           return await this.finish('failed', `Le service d'intelligence artificielle ne répond pas correctement : ${errorMessage(e)}`);
         }
 
+        const { decision, url } = next;
         const { action } = decision;
-        if (decision.speak && action.type !== 'done' && action.type !== 'fail') void say(decision.speak);
+        run.spoken = [];
+        if (decision.speak && action.type !== 'done' && action.type !== 'fail') void this.say(run, decision.speak);
 
-        const outcome = await this.deps.executor.execute(action, ctx());
+        const outcome = await this.deps.executor.execute(action, this.actionContext(run));
         if (abort.signal.aborted) throw new StoppedError();
-
-        session.steps.push({
-          index: session.steps.length + 1,
-          at: Date.now(),
-          tabId: session.activeTabId,
-          url: snapshot.url,
-          decision,
-          outcome,
-          source: 'llm',
-        });
-        await this.persist();
+        await this.appendStep(session, { url, decision, outcome, source: 'llm', spoken: run.spoken });
 
         if (action.type === 'done') return await this.finish('done', action.summary);
         if (action.type === 'fail') return await this.finish('failed', action.reason);
-
         if (getAction(action.type)?.changesPage && session.activeTabId != null) {
           await this.deps.dom.waitForSettle(session.activeTabId);
         }
@@ -302,6 +270,92 @@ export class AgentRunner implements AgentControl {
     } finally {
       if (this.abort === abort) this.abort = null;
     }
+  }
+
+  /** Observe la page de l'onglet de travail et demande au LLM l'action suivante (lève DecisionParseError si invalide). */
+  private async decideNext(run: TaskRun, lastError: string | undefined): Promise<{ decision: AgentDecision; url: string }> {
+    const { session, settings } = run;
+    await this.ensureActiveTab(session);
+    const snapshot = limitSnapshot(await this.snapshot(session), settings.llmMaxPageChars);
+    const tabs = await this.deps.tabs.list(session.windowId);
+    const warning = [
+      detectLoop(session.steps) &&
+        'Tu as répété la même action 3 fois sans effet. Change de stratégie (autre élément, scroll, autre page) ou demande à l’utilisateur.',
+      lastError && `Ta réponse précédente était invalide : ${lastError}. Réponds uniquement avec le JSON demandé.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    this.emitLlm('thinking');
+    try {
+      const decision = await run.llm.decide(
+        {
+          userId: session.userId,
+          sessionId: session.id,
+          stepIndex: session.steps.length,
+          goal: session.goal,
+          language: settings.language,
+          observation: renderObservation({
+            session,
+            snapshot,
+            tabs,
+            maxSteps: settings.maxSteps,
+            warning: warning || undefined,
+            silenced: this.isSilenced(run),
+          }),
+        },
+        run.signal,
+      );
+      return { decision, url: snapshot.url };
+    } finally {
+      this.emitLlm('idle');
+    }
+  }
+
+  private async appendStep(session: AgentSession, step: Omit<AgentStep, 'index' | 'at' | 'tabId'>) {
+    session.steps.push({ index: session.steps.length + 1, at: Date.now(), tabId: session.activeTabId, ...step });
+    await this.persist();
+  }
+
+  private emitLlm(state: 'idle' | 'thinking' | 'throttled', waitMs?: number) {
+    this.deps.emit({ type: 'llm', state, waitMs });
+  }
+
+  private isSilenced(run: TaskRun) {
+    return this.muted || run.settings.quietMode;
+  }
+
+  /** Annonce d'étape : affichée, et lue sauf en silence (force = lue quand même : pause, message du LLM). */
+  private say(run: TaskRun, text: string, force = false): Promise<void> {
+    this.deps.emit({ type: 'speak', text });
+    if (!force && this.isSilenced(run)) return Promise.resolve();
+    run.spoken.push(text);
+    return this.deps.speech.speak(text);
+  }
+
+  /** Contexte des actions demandées par le LLM. */
+  private actionContext(run: TaskRun): ActionContext {
+    const user: UserChannel = {
+      say: (text) => this.say(run, text, true),
+      ask: (kind, text, signal) => {
+        if (signal.aborted) return Promise.reject(new StoppedError());
+        run.session.status = 'awaiting_user';
+        run.session.pendingQuestion = { kind, text };
+        run.spoken.push(text);
+        void this.persist();
+        void this.speakThenListen(run.session, text, 'question');
+        return new Promise<string>((resolve, reject) => (this.pendingReply = { resolve, reject }));
+      },
+    };
+    const { dom, tabs, speech, ui } = this.deps;
+    return { session: run.session, dom, tabs, speech, user, agent: this, settings: run.settings, signal: run.signal, source: 'llm', ui };
+  }
+
+  /** Interrompt la boucle en cours : appel LLM / action annulés, question en attente rejetée. */
+  private interruptLoop() {
+    this.abort?.abort();
+    this.pendingReply?.reject(new StoppedError());
+    this.pendingReply = null;
   }
 
   /** Si une pause est demandée, s'arrête ici jusqu'à resume() (ou stop()). */
@@ -337,7 +391,7 @@ export class AgentRunner implements AgentControl {
     session.activeTabId = tabs.find((t) => t.active)?.id ?? null;
   }
 
-  private async finish(status: Extract<AgentStatus, 'done' | 'failed' | 'stopped'>, summary: string) {
+  private async finish(status: Extract<AgentStatus, 'done' | 'failed' | 'stopped'>, summary: string, { announce = true } = {}) {
     const session = this.session;
     if (!session || !isActive(session.status)) return;
     session.status = status;
@@ -345,19 +399,44 @@ export class AgentRunner implements AgentControl {
     session.endedAt = Date.now();
     session.pendingQuestion = undefined;
     this.pauseRequested = false;
-    await this.persist();
-    await sessionStore.clear();
+    if (!announce) {
+      this.deps.speech.cancel();
+      await this.persist();
+      await sessionStore.clear();
+      return;
+    }
 
     const settings = await this.deps.getSettings();
-    // Après un « stop » volontaire on se tait ; sinon on rend la main à l'utilisateur pour la tâche suivante.
-    const handBack = status !== 'stopped' && settings.autoListenAfterTask;
+    // Fin de tâche (réussie, échouée ou arrêtée) : on rend la main pour la suite (fenêtre de follow-up).
+    const handBack = settings.autoListenAfterTask;
     const spoken = handBack ? `${summary} ${NEXT_TASK_PROMPT}` : summary;
-    this.deps.emit({ type: 'speak', text: spoken });
+    // Le résumé prononcé appartient à l'étape done/fail qui a terminé la tâche.
+    const last = session.steps.at(-1);
+    if (last?.spoken && (last.decision.action.type === 'done' || last.decision.action.type === 'fail')) last.spoken.push(spoken);
+    await this.persist();
+    await sessionStore.clear();
+    // Un stop interrompt ce qui était en train d'être dit.
     if (status === 'stopped') this.deps.speech.cancel();
-    await this.deps.speech.speak(spoken, { enqueue: status !== 'stopped' });
-    // Micro ouvert seulement une fois la voix finie (pour ne pas se capter soi-même), et si aucune autre tâche
-    // n'a démarré entre-temps.
-    if (handBack && this.session === session) this.deps.emit({ type: 'listen' });
+    const enqueue = status !== 'stopped';
+    if (handBack) await this.speakThenListen(session, spoken, 'follow-up', { enqueue });
+    else {
+      this.deps.emit({ type: 'speak', text: spoken });
+      await this.deps.speech.speak(spoken, { enqueue });
+    }
+  }
+
+  /**
+   * Parle, puis ouvre le micro une fois la voix finie (pour ne pas se capter soi-même), si c'est encore pertinent :
+   * même session ; question toujours en attente ; pour un follow-up, pas de « silence » demandé entre-temps.
+   */
+  private async speakThenListen(session: AgentSession, text: string, reason: ListenReason, { enqueue = true } = {}) {
+    const epoch = this.silenceEpoch;
+    this.deps.emit({ type: 'speak', text });
+    await this.deps.speech.speak(text, { enqueue });
+    if (this.session !== session) return;
+    if (reason === 'question' && session.status !== 'awaiting_user') return;
+    if (reason === 'follow-up' && epoch !== this.silenceEpoch) return;
+    this.deps.ui.listen(reason);
   }
 
   private async persist() {

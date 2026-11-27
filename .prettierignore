@@ -1,0 +1,6 @@
+.output
+.wxt
+node_modules
+package-lock.json
+# Docs rédigées à la main (tableaux, schémas ASCII)
+*.md

@@ -78,7 +78,10 @@ export const cycleTab = defineAction({
   async execute(a, ctx) {
     const tabs = await ctx.tabs.list(ctx.session.windowId);
     if (tabs.length < 2) return fail('Il n’y a qu’un seul onglet.');
-    const current = Math.max(0, tabs.findIndex((t) => t.id === (ctx.session.activeTabId ?? -1) || (ctx.session.activeTabId == null && t.active)));
+    const current = Math.max(
+      0,
+      tabs.findIndex((t) => t.id === (ctx.session.activeTabId ?? -1) || (ctx.session.activeTabId == null && t.active)),
+    );
     const target = tabs[(current + (a.direction === 'next' ? 1 : -1) + tabs.length) % tabs.length]!;
     await ctx.tabs.switchTo(target.id);
     ctx.session.activeTabId = target.id;
