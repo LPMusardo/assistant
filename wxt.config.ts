@@ -1,3 +1,4 @@
+import type { Plugin } from 'vite';
 import { defineConfig } from 'wxt';
 import { COMMAND_IDS, COMMANDS, type CommandDefinition } from './src/features/triggers/commands';
 
@@ -17,10 +18,34 @@ function manifestCommands() {
   return commands;
 }
 
+/**
+ * Retire le `eval` de @page-agent/page-controller (`executeJavascript`, jamais appelé chez nous) :
+ * le Chrome Web Store refuse le code exécuté dynamiquement en MV3, et un `eval` dans le bundle peut faire rejeter l'extension.
+ * Le build échoue si la lib change et que le remplacement ne s'applique plus.
+ */
+function stripPageControllerEval(): Plugin {
+  const pattern = /eval\(`\(async \(signal\) => \{ \$\{script\} \}\)`\)/;
+  return {
+    name: 'strip-page-controller-eval',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.includes('@page-agent/page-controller') || !code.includes('eval(')) return;
+      if (!pattern.test(code)) {
+        throw new Error('stripPageControllerEval : motif eval introuvable dans @page-agent/page-controller, mettre à jour wxt.config.ts');
+      }
+      return {
+        code: code.replace(pattern, "(() => { throw new Error('executeJavascript désactivé dans cette extension'); })()"),
+        map: null,
+      };
+    },
+  };
+}
+
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
+  vite: () => ({ plugins: [stripPageControllerEval()] }),
   manifest: {
     name: 'Assistant vocal web',
     description: 'Assistant vocal agentique pour naviguer sur le web à la voix (malvoyants).',
