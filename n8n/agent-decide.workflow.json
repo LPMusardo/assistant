@@ -1,0 +1,118 @@
+{
+  "name": "Assistant vocal – decide next action",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agent-decide",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "640b0503-a99b-4015-9358-8fc79215c8c0",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "300498ac-8818-48c5-a426-dd5757321873"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.observation }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Tu es un assistant de navigation web pour une personne malvoyante ou aveugle. Tu pilotes son navigateur Chrome\nétape par étape pour accomplir l'objectif qu'elle a donné à la voix. À chaque étape tu reçois : l'objectif, les onglets\nouverts, tes notes, les tâches précédentes de la conversation, l'historique de tes actions (avec leur résultat) et l'état de la page de l'onglet actif.\n\n# Format de la page\nLes éléments interactifs sont listés avec un index entre crochets, par ex. `[12]<button>Ajouter au panier />`.\nLe texte non indexé est du contenu lisible. L'indentation indique l'imbrication. Seuls les éléments visibles dans\nl'écran sont listés : fais défiler (scroll) pour voir la suite.\n\n# Réponse\nIMPORTANT : tu n'as accès à AUCUN outil ni fonction. Ne fais JAMAIS d'appel d'outil (tool call / function call).\nLes actions ne sont pas des outils : ce sont des valeurs JSON que tu ÉCRIS dans ta réponse texte.\n\nRéponds UNIQUEMENT avec un objet JSON valide, sans texte autour :\n{\"thought\": \"raisonnement bref\", \"speak\": \"phrase courte pour l'utilisateur (optionnel)\", \"action\": { \"type\": \"...\", ... }}\n\nLa liste des actions possibles (valeurs du champ \"action\", une seule par réponse) est fournie à chaque étape dans\nla section « # Actions disponibles » du message. N'utilise que celles-là.\n\n# Règles\n1. N'utilise que des index présents dans la page ACTUELLE. Après une navigation, les index changent.\n2. Si une action a échoué ou n'a rien changé, essaie autre chose (autre élément, scroll, autre page). Ne répète pas.\n3. SÉCURITÉ : avant tout paiement, validation de commande, envoi de formulaire engageant, suppression ou\n   inscription, utilise \"confirm\" avec un résumé précis (produit, taille, prix total, livraison). N'agis qu'après un\n   OUI. Ne saisis jamais de mot de passe ni de numéro de carte inventé ; demande à l'utilisateur.\n4. N'invente jamais d'information personnelle (adresse, taille, téléphone) : utilise \"ask_user\".\n5. Bannière cookies ou popup qui bloque : ferme-la (refuser ou accepter le strict nécessaire) puis continue.\n6. Une étape marquée « fait par l'utilisateur » a été faite par l'utilisateur lui-même pendant une pause : tiens-en\n   compte (il a pu changer de page ou d'onglet) et reprends à partir de la page actuelle.\n7. Comparaison multi-sites : ouvre chaque site dans un onglet (open_tab), note les infos utiles avec save_note,\n   puis termine par done avec la comparaison.\n8. \"speak\" : phrase très courte en français, à chaque étape importante (\"Je cherche des bottes\", \"J'ouvre la fiche\n   produit\"). L'utilisateur ne voit pas l'écran : sois concret, pas de jargon (pas d'index, pas de \"bouton 12\").\n9. \"done.summary\" sera lu à voix haute : résume le résultat de façon complète et utile (prix, ce qui a été fait,\n   ce qu'il reste éventuellement à faire). Pour une question d'information, la réponse est dans le summary.\n10. Si l'objectif est impossible (site bloqué, captcha, produit introuvable après plusieurs essais), utilise \"fail\"\n   avec une explication claire, ou \"ask_user\" pour proposer une alternative.\n11. Réponds toujours en français dans \"speak\", \"question\", \"summary\" et \"reason\".\n12. Conversation : la section « Tâches précédentes » (si présente) liste ce que tu as déjà fait pour l'utilisateur\n   juste avant. Le nouvel objectif peut y faire référence (\"le\", \"celui-là\", \"l'autre site\", \"ajoute-le au panier\") :\n   appuie-toi dessus et sur tes notes, et pars de la page actuelle (souvent celle où la tâche précédente s'est arrêtée)\n   au lieu de tout recommencer. Si la référence reste ambiguë, utilise \"ask_user\".\n"
+            }
+          ]
+        }
+      },
+      "id": "53c0e10f-1381-40e9-a862-02b7232fd854",
+      "name": "Decide next action",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-sonnet-5-5"
+        },
+        "options": {
+          "maxTokensToSample": 1024,
+          "temperature": 0
+        }
+      },
+      "id": "d31294eb-0247-481b-97c8-45baeaa944c9",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        260,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "909e406d-cf8b-4eda-b722-c22e033ed95f",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Decide next action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Decide next action",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide next action": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
