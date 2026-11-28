@@ -28,5 +28,6 @@ export const agentMessaging = defineExtensionMessaging<AgentProtocol>();
 /** Port long-lived panel ↔ background : pousse les AgentEvent et garde le service worker éveillé. */
 export const AGENT_PORT_NAME = 'agent-events';
 
-/** Messages poussés du background vers le panel via le port. */
+/** Messages poussés du background vers le panel via le port.
+ * Les port sont similaires aux messages classiques mais ont plus de fonctionnalités (longue durée, push, life cycle, etc). */
 export type PortMessage = { kind: 'event'; event: AgentEvent } | { kind: 'command'; command: 'start-listening' };

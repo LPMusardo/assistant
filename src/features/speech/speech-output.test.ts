@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '@/shared/config';
 import { SpeechOutput } from './speech-output';
 
-function setup() {
+function setup(onSpeak?: (text: string) => void) {
   let now = 0;
   let finish!: () => void;
   const synth = { id: 'fake', speak: vi.fn(() => new Promise<void>((r) => (finish = r))), cancel: vi.fn() };
   const out = new SpeechOutput(
     async () => DEFAULT_SETTINGS,
     () => synth,
-    () => now,
+    { now: () => now, onSpeak },
   );
   return { out, synth, finish: () => finish(), advance: (ms: number) => (now += ms) };
 }
@@ -60,5 +60,14 @@ describe('SpeechOutput', () => {
     expect(t.out.speakingNow).toBe(true);
     t.advance(1000);
     expect(t.out.speakingNow).toBe(false);
+  });
+
+  it('signale chaque phrase prononcée (affichage dans le panneau), mais pas un texte vide', async () => {
+    const onSpeak = vi.fn();
+    const t = setup(onSpeak);
+    void t.out.speak('  ');
+    void t.out.speak('Bonjour.');
+    expect(onSpeak).toHaveBeenCalledTimes(1);
+    expect(onSpeak).toHaveBeenCalledWith('Bonjour.');
   });
 });

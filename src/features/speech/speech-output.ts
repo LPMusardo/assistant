@@ -22,6 +22,12 @@ const SPEAKING_TAIL_MS = 1_000;
 const ECHO_WORD_RATIO = 0.7;
 const ECHO_MIN_WORDS = 3;
 
+export interface SpeechOutputOptions {
+  now?: () => number;
+  /** Appelé pour chaque phrase prononcée (composition root : l'afficher dans le panneau). */
+  onSpeak?: (text: string) => void;
+}
+
 /**
  * Sortie vocale unique du background : choisit le synthesizer selon les réglages (lus à chaque phrase, donc
  * une vitesse modifiée s'applique tout de suite), mémorise ce qui a été dit (répéter, filtre d'écho).
@@ -34,11 +40,17 @@ export class SpeechOutput implements SpeechPort {
   private lastEndedAt = Number.NEGATIVE_INFINITY;
   lastSpoken = '';
 
+  private readonly now: () => number;
+  private readonly onSpeak?: (text: string) => void;
+
   constructor(
     private readonly getSettings: () => Promise<Settings>,
     private readonly createSynthesizer: (id: TtsProviderId) => SpeechSynthesizer,
-    private readonly now: () => number = Date.now,
-  ) {}
+    options: SpeechOutputOptions = {},
+  ) {
+    this.now = options.now ?? Date.now;
+    this.onSpeak = options.onSpeak;
+  }
 
   get speaking() {
     return this.inFlight > 0;
@@ -51,6 +63,7 @@ export class SpeechOutput implements SpeechPort {
 
   async speak(text: string, { enqueue = true }: { enqueue?: boolean } = {}): Promise<void> {
     if (!text.trim()) return;
+    this.onSpeak?.(text);
     const settings = await this.getSettings();
     const synth = this.synthFor(settings.ttsProvider);
     this.lastSpoken = text;

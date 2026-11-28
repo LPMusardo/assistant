@@ -33,7 +33,7 @@ export class DomGateway {
     } catch (e) {
       // Fréquent et normal : le clic a déclenché une navigation qui a détruit le content script.
       const msg = errorMessage(e);
-      if (/message port closed|Receiving end does not exist|context invalidated/i.test(msg)) {
+      if (isNavigationError(msg)) {
         return { success: true, message: 'Action envoyée ; la page est en train de changer.' };
       }
       return fail(msg);
@@ -69,6 +69,17 @@ export class DomGateway {
       }
     }
   }
+}
+
+/**
+ * Erreurs de messagerie qui signifient « la page a changé pendant l'action » (et non un échec).
+ * Formulations Chrome selon le moment où la page meurt : « message port closed », « message channel
+ * closed before a response was received », « The page keeping the extension port is moved into
+ * back/forward cache, so the message channel is closed », « Receiving end does not exist »,
+ * « Extension context invalidated ».
+ */
+export function isNavigationError(msg: string): boolean {
+  return /message (port|channel) (is )?closed|back\/forward cache|Receiving end does not exist|context invalidated/i.test(msg);
 }
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));

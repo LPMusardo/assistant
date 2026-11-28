@@ -19,6 +19,7 @@ export default defineContentScript({
 
     const driver = createPageDriver();
 
+    // Branchements du content script avec le background
     domMessaging.onMessage('ping', () => 'pong' as const);
     domMessaging.onMessage('getSnapshot', () => driver.getSnapshot());
     domMessaging.onMessage('runDom', ({ data }) => run(driver, data));

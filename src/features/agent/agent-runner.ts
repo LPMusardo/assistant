@@ -1,6 +1,6 @@
 import { DecisionParseError, type AgentAction, type AgentDecision } from '@/features/actions/action.schema';
 import type { ActionExecutor } from '@/features/actions/action-dispatcher';
-import type { ActionContext, AgentControl, ListenReason, UiChannel, UserChannel } from '@/features/actions/action-context';
+import type { ActionContext, AgentControl, ListenReason, PanelPort, UserChannel } from '@/features/actions/action-context';
 import { getAction } from '@/features/actions/action-registry';
 import type { DomGateway } from '@/features/dom/dom-gateway';
 import type { PageSnapshot } from '@/features/dom/page-driver';
@@ -14,7 +14,7 @@ import type { TriggerSource } from '@/features/triggers/trigger';
 import type { Settings } from '@/shared/config';
 import { errorMessage, fail, ok, type ActionOutcome } from '@/shared/result';
 import { logger } from '@/shared/logger';
-import { isActive, type AgentEvent, type AgentSession, type AgentStatus, type AgentStep, type PreviousTask } from './agent-state';
+import { isActive, type AgentSession, type AgentStatus, type AgentStep, type PreviousTask } from './agent-state';
 import { detectLoop, renderObservation } from './observation';
 
 export interface AgentDeps {
@@ -26,9 +26,8 @@ export interface AgentDeps {
   getSettings(): Promise<Settings>;
   createLlm(settings: Settings, onWait?: (ms: number) => void): LlmProvider;
   getUserId(): Promise<string>;
-  emit(event: AgentEvent): void;
-  /** Ouvre le micro du panneau (dictée + bip). */
-  ui: UiChannel;
+  /** Événements vers le panneau et ouverture du micro (dictée + bip). */
+  panel: PanelPort;
 }
 
 /** Une tâche terminée depuis moins longtemps que ça fait partie de la même conversation. */
@@ -155,7 +154,7 @@ export class AgentRunner implements AgentControl {
     this.deps.speech.cancel();
     const userId = await this.deps.getUserId();
     await Promise.all([sessionStore.clear(), this.deps.history.clear(userId)]);
-    this.deps.emit({ type: 'session', session: null });
+    this.deps.panel.emit({ type: 'session', session: null });
   }
 
   async pause(): Promise<ActionOutcome> {
@@ -318,7 +317,7 @@ export class AgentRunner implements AgentControl {
   }
 
   private emitLlm(state: 'idle' | 'thinking' | 'throttled', waitMs?: number) {
-    this.deps.emit({ type: 'llm', state, waitMs });
+    this.deps.panel.emit({ type: 'llm', state, waitMs });
   }
 
   private isSilenced(run: TaskRun) {
@@ -327,8 +326,11 @@ export class AgentRunner implements AgentControl {
 
   /** Annonce d'étape : affichée, et lue sauf en silence (force = lue quand même : pause, message du LLM). */
   private say(run: TaskRun, text: string, force = false): Promise<void> {
-    this.deps.emit({ type: 'speak', text });
-    if (!force && this.isSilenced(run)) return Promise.resolve();
+    // En silence, seulement affichée ; sinon SpeechOutput l'affiche en la prononçant.
+    if (!force && this.isSilenced(run)) {
+      this.deps.panel.emit({ type: 'speak', text });
+      return Promise.resolve();
+    }
     run.spoken.push(text);
     return this.deps.speech.speak(text);
   }
@@ -347,8 +349,19 @@ export class AgentRunner implements AgentControl {
         return new Promise<string>((resolve, reject) => (this.pendingReply = { resolve, reject }));
       },
     };
-    const { dom, tabs, speech, ui } = this.deps;
-    return { session: run.session, dom, tabs, speech, user, agent: this, settings: run.settings, signal: run.signal, source: 'llm', ui };
+    const { dom, tabs, speech, panel } = this.deps;
+    return {
+      session: run.session,
+      dom,
+      tabs,
+      speech,
+      user,
+      agent: this,
+      settings: run.settings,
+      signal: run.signal,
+      source: 'llm',
+      ui: panel,
+    };
   }
 
   /** Interrompt la boucle en cours : appel LLM / action annulés, question en attente rejetée. */
@@ -419,10 +432,7 @@ export class AgentRunner implements AgentControl {
     if (status === 'stopped') this.deps.speech.cancel();
     const enqueue = status !== 'stopped';
     if (handBack) await this.speakThenListen(session, spoken, 'follow-up', { enqueue });
-    else {
-      this.deps.emit({ type: 'speak', text: spoken });
-      await this.deps.speech.speak(spoken, { enqueue });
-    }
+    else await this.deps.speech.speak(spoken, { enqueue });
   }
 
   /**
@@ -431,18 +441,17 @@ export class AgentRunner implements AgentControl {
    */
   private async speakThenListen(session: AgentSession, text: string, reason: ListenReason, { enqueue = true } = {}) {
     const epoch = this.silenceEpoch;
-    this.deps.emit({ type: 'speak', text });
     await this.deps.speech.speak(text, { enqueue });
     if (this.session !== session) return;
     if (reason === 'question' && session.status !== 'awaiting_user') return;
     if (reason === 'follow-up' && epoch !== this.silenceEpoch) return;
-    this.deps.ui.listen(reason);
+    this.deps.panel.listen(reason);
   }
 
   private async persist() {
     const s = this.session;
     if (!s) return;
-    this.deps.emit({ type: 'session', session: s });
+    this.deps.panel.emit({ type: 'session', session: s });
     await Promise.all([
       isActive(s.status) ? sessionStore.save(s) : Promise.resolve(),
       this.deps.history.save(s).catch((e) => logger.warn('Historique non sauvegardé', e)),

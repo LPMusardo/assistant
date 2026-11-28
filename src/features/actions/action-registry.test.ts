@@ -31,6 +31,11 @@ describe('action registry', () => {
     }
   });
 
+  it('une action qui change la page n’est jamais déclenchable à la main pendant que l’agent agit', () => {
+    // Sinon le dispatcher journaliserait une étape « fait par l'utilisateur » au milieu d'une étape du LLM.
+    for (const d of ALL_ACTIONS) if (d.changesPage) expect(d.availability, actionTypeOf(d)).not.toBe('always');
+  });
+
   it('types uniques', () => {
     expect(new Set(ALL_ACTIONS.map(actionTypeOf)).size).toBe(ALL_ACTIONS.length);
   });

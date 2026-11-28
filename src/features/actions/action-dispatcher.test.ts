@@ -14,8 +14,12 @@ function setup(status: AgentStatus | null) {
   const dom = { run: vi.fn(async () => ok('fait')) } as unknown as DomGateway;
   const tabs = {
     getActive: async () => ({ tabId: 3, windowId: 1 }),
-    list: async () => [{ id: 3, title: 'Shop', url: 'https://shop.test/', active: true }],
+    list: async () => [
+      { id: 3, title: 'Shop', url: 'https://shop.test/', active: true },
+      { id: 7, title: 'Mail', url: 'https://mail.test/', active: false },
+    ],
     goBack: vi.fn(async () => undefined),
+    switchTo: vi.fn(async () => undefined),
   } as unknown as TabService;
   const spoken: string[] = [];
   const speech = { lastSpoken: '', speak: vi.fn(async (t: string) => void spoken.push(t)), cancel: vi.fn() };
@@ -36,8 +40,7 @@ function setup(status: AgentStatus | null) {
     tabs,
     speech,
     getSettings: async () => DEFAULT_SETTINGS,
-    emit: () => undefined,
-    ui: { listen: vi.fn() },
+    panel: { emit: () => undefined, listen: vi.fn() },
   });
   d.attachAgent(agent);
   return { d, dom, tabs, agent, spoken };
@@ -66,6 +69,27 @@ describe('ActionDispatcher.dispatch', () => {
     await t.d.dispatch({ type: 'go_back', source: 'keyboard' });
     expect(t.tabs.goBack).toHaveBeenCalledWith(7);
     expect(t.agent.recordManualStep).toHaveBeenCalledWith({ type: 'go_back' }, expect.objectContaining({ success: true }), 'keyboard');
+  });
+
+  it('une lecture (list_tabs) pendant que l’agent agit est exécutée mais pas journalisée', async () => {
+    const t = setup('running');
+    const out = await t.d.dispatch({ type: 'list_tabs', source: 'voice' });
+    expect(out.success).toBe(true);
+    expect(t.spoken).toHaveLength(1);
+    expect(t.agent.recordManualStep).not.toHaveBeenCalled();
+  });
+
+  it('en pause : seules les actions qui changent la page sont journalisées', async () => {
+    const t = setup('paused');
+    await t.d.dispatch({ type: 'list_tabs', source: 'voice' });
+    expect(t.agent.recordManualStep).not.toHaveBeenCalled();
+    await t.d.dispatch({ type: 'cycle_tab', args: { direction: 'next' }, source: 'keyboard' });
+    expect(t.tabs.switchTo).toHaveBeenCalledWith(3);
+    expect(t.agent.recordManualStep).toHaveBeenCalledWith(
+      { type: 'cycle_tab', direction: 'next' },
+      expect.objectContaining({ success: true }),
+      'keyboard',
+    );
   });
 
   it('les actions de contrôle passent toujours, même pendant que l’agent agit', async () => {

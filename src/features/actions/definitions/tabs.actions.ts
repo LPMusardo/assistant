@@ -74,6 +74,7 @@ export const cycleTab = defineAction({
   category: 'tabs',
   label: 'Onglet suivant / précédent',
   availability: 'manual-when-idle',
+  changesPage: true,
   manualFeedback: 'outcome',
   async execute(a, ctx) {
     const tabs = await ctx.tabs.list(ctx.session.windowId);

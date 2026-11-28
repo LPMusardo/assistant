@@ -1,4 +1,4 @@
-import type { AgentSession } from '@/features/agent/agent-state';
+import type { AgentEvent, AgentSession } from '@/features/agent/agent-state';
 import type { DomGateway } from '@/features/dom/dom-gateway';
 import type { TabService } from '@/features/tabs/tab.service';
 import type { SpeechPort } from '@/features/speech/speech-output';
@@ -15,8 +15,11 @@ import type { AgentAction } from './action.schema';
  */
 export type ListenReason = 'user' | 'question' | 'follow-up';
 
-/** Ouverture du micro dans le panneau : chemin unique pour tous les déclencheurs. */
-export interface UiChannel {
+/** Lien du background vers le(s) side panel(s). Implémenté par PanelGateway. */
+export interface PanelPort {
+  /** Événement poussé au panneau (session, état LLM, texte affiché…). */
+  emit(event: AgentEvent): void;
+  /** Ouverture du micro dans le panneau : chemin unique pour tous les déclencheurs. */
   listen(reason: ListenReason): void;
 }
 
@@ -56,5 +59,6 @@ export interface ActionContext {
   settings: Settings;
   signal: AbortSignal;
   source: TriggerSource;
-  ui: UiChannel;
+  /** Les actions ne font qu'ouvrir le micro : elles n'émettent pas d'événements arbitraires. */
+  ui: Pick<PanelPort, 'listen'>;
 }

@@ -70,8 +70,7 @@ function setup(
       cancel: () => cancel(),
     },
     getUserId: async () => 'u',
-    emit: (e) => events.push(e),
-    ui: { listen },
+    panel: { emit: (e) => events.push(e), listen },
   };
   const runner = new AgentRunner(deps);
   const ended = () => vi.waitFor(() => expect(runner.view() && !['running', 'awaiting_user'].includes(runner.view()!.status)).toBe(true));

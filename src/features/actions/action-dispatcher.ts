@@ -1,8 +1,8 @@
-import type { ActionContext, AgentControl, UiChannel } from './action-context';
+import type { ActionContext, AgentControl, PanelPort } from './action-context';
 import type { AgentAction } from './action.schema';
 import { getAction } from './action-registry';
 import type { AnyActionDefinition } from './define-action';
-import { isActive, type AgentEvent, type AgentSession } from '@/features/agent/agent-state';
+import { isActive, type AgentSession } from '@/features/agent/agent-state';
 import type { DomGateway } from '@/features/dom/dom-gateway';
 import type { TabService } from '@/features/tabs/tab.service';
 import type { SpeechPort } from '@/features/speech/speech-output';
@@ -15,8 +15,7 @@ export interface DispatcherDeps {
   tabs: TabService;
   speech: SpeechPort;
   getSettings(): Promise<Settings>;
-  emit(event: AgentEvent): void;
-  ui: UiChannel;
+  panel: PanelPort;
 }
 
 /** Ce que la boucle agent attend de l'exécuteur (permet de la tester sans le registre complet). */
@@ -87,7 +86,7 @@ export class ActionDispatcher implements ActionExecutor {
       settings,
       source: request.source,
       signal: new AbortController().signal,
-      ui: this.deps.ui,
+      ui: this.deps.panel,
       user: {
         say: (text) => this.announce(text),
         ask: () => Promise.reject(new Error('Pas de question possible en dehors d’une tâche.')),
@@ -95,17 +94,17 @@ export class ActionDispatcher implements ActionExecutor {
     };
     const outcome = await this.execute(parsed.data, ctx);
 
-    // Une action de navigation faite à la main pendant une tâche (en pause, ou pendant une question) entre dans
-    // l'historique : le LLM saura à la reprise que l'utilisateur a changé de page.
-    if (taskInProgress && isBrowserAction(definition)) {
+    // Une action qui change la page ou l'onglet, faite à la main pendant une tâche, entre dans l'historique : le LLM
+    // saura à la reprise que l'utilisateur a changé de page. Ces actions sont manual-when-idle,
+    //  donc jamais au milieu d'une étape du LLM ; les lectures (list_tabs…) ne sont pas notées.
+    if (taskInProgress && definition.changesPage) {
       await agent.recordManualStep(parsed.data as AgentAction, outcome, request.source);
     }
     return this.report(definition, request, outcome, false, parsed.data);
   }
 
-  /** Affiche et prononce un message (retours de commandes, « tâche en cours »…). */
+  /** Prononce (et donc affiche, via SpeechOutput) un message : retours de commandes, « tâche en cours »… */
   async announce(text: string, options: { interrupt?: boolean } = {}): Promise<void> {
-    this.deps.emit({ type: 'speak', text });
     if (options.interrupt) this.deps.speech.cancel();
     await this.deps.speech.speak(text, { enqueue: !options.interrupt });
   }
@@ -114,7 +113,7 @@ export class ActionDispatcher implements ActionExecutor {
     if (request.source === 'llm') return outcome;
     const text = force ? outcome.message : feedbackText(definition, action ?? request, outcome);
     if (text) await this.announce(text, { interrupt: true });
-    else this.deps.emit({ type: 'notice', text: outcome.message });
+    else this.deps.panel.emit({ type: 'notice', text: outcome.message });
     return outcome;
   }
 
@@ -138,8 +137,6 @@ export class ActionDispatcher implements ActionExecutor {
     return this.agent;
   }
 }
-
-const isBrowserAction = (d: AnyActionDefinition) => d.category === 'page' || d.category === 'navigation' || d.category === 'tabs';
 
 function feedbackText(definition: AnyActionDefinition, action: unknown, outcome: ActionOutcome): string | undefined {
   const policy = definition.manualFeedback ?? 'failure-only';
