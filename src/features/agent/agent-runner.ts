@@ -10,7 +10,7 @@ import type { LlmProvider } from '@/features/llm/llm.service';
 import type { SpeechPort } from '@/features/speech/speech-output';
 import type { HistoryRepository } from '@/features/session/history/history.repository';
 import { sessionStore } from '@/features/session/session.store';
-import type { TriggerSource } from '@/features/triggers/trigger';
+import type { HumanSource } from '@/features/triggers/trigger';
 import type { Settings } from '@/shared/config';
 import { errorMessage, fail, ok, type ActionOutcome } from '@/shared/result';
 import { logger } from '@/shared/logger';
@@ -208,7 +208,7 @@ export class AgentRunner implements AgentControl {
     return true;
   }
 
-  async recordManualStep(action: AgentAction, outcome: ActionOutcome, source: TriggerSource): Promise<void> {
+  async recordManualStep(action: AgentAction, outcome: ActionOutcome, source: HumanSource): Promise<void> {
     const s = this.session;
     if (!s || !isActive(s.status)) return;
     const tab = (await this.deps.tabs.list(s.windowId)).find((t) => t.id === s.activeTabId);

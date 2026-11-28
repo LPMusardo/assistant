@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineAction } from '../define-action';
+import { defineControlAction } from '../define-action';
 import { extractActivePage } from './page.actions';
 import { isActive } from '@/features/agent/agent-state';
 import { COMMAND_IDS, getCommand } from '@/features/triggers/commands';
@@ -8,11 +8,11 @@ import { fail, ok } from '@/shared/result';
 
 /** Actions de contrôle : jamais proposées au LLM, déclenchées par l'utilisateur (voix, clavier, boutons). */
 
-export const startTask = defineAction({
+export const startTask = defineControlAction({
   schema: z.object({ type: z.literal('start_task'), goal: z.string().trim().min(1) }),
   category: 'control',
   label: 'Lancer une tâche',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'none',
   async execute(a, ctx) {
     const id = await ctx.agent.start(a.goal);
@@ -20,20 +20,20 @@ export const startTask = defineAction({
   },
 });
 
-export const reply = defineAction({
+export const reply = defineControlAction({
   schema: z.object({ type: z.literal('reply'), text: z.string().trim().min(1) }),
   category: 'control',
   label: 'Répondre à l’assistant',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'none',
   execute: async (a, ctx) => (ctx.agent.reply(a.text) ? ok('Réponse transmise.') : fail('Aucune question en attente.')),
 });
 
-export const stopTask = defineAction({
+export const stopTask = defineControlAction({
   schema: z.object({ type: z.literal('stop_task') }),
   category: 'control',
   label: 'Arrêter la tâche',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'none',
   async execute(_a, ctx) {
     const session = ctx.agent.view();
@@ -47,11 +47,11 @@ export const stopTask = defineAction({
 });
 
 /** Remise à zéro : tâche en cours abandonnée et historique effacé (les réglages ne sont pas touchés). */
-export const resetAssistant = defineAction({
+export const resetAssistant = defineControlAction({
   schema: z.object({ type: z.literal('reset') }),
   category: 'control',
   label: 'Tout effacer',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'outcome',
   async execute(_a, ctx) {
     await ctx.agent.reset();
@@ -60,39 +60,39 @@ export const resetAssistant = defineAction({
 });
 
 /** Consigne dictée pendant une pause (« plutôt la version rouge ») : ajoutée à la tâche, qui reprend. */
-export const instructTask = defineAction({
+export const instructTask = defineControlAction({
   schema: z.object({ type: z.literal('instruct_task'), text: z.string().trim().min(1) }),
   category: 'control',
   label: 'Donner une consigne',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'outcome',
   execute: (a, ctx) => ctx.agent.instruct(a.text),
 });
 
-export const resumeTask = defineAction({
+export const resumeTask = defineControlAction({
   schema: z.object({ type: z.literal('resume_task') }),
   category: 'control',
   label: 'Reprendre',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'outcome',
   execute: (_a, ctx) => ctx.agent.resume(),
 });
 
-export const togglePause = defineAction({
+export const togglePause = defineControlAction({
   schema: z.object({ type: z.literal('toggle_pause') }),
   category: 'control',
   label: 'Pause / reprise',
-  availability: 'always',
+  human: 'always',
   // En pause, l'agent l'annonce lui-même quand elle devient effective (après l'étape en cours).
   manualFeedback: (_a, o) => (o.success && o.message.startsWith('Pause') ? undefined : o.message),
   execute: (_a, ctx) => (ctx.agent.view()?.status === 'paused' ? ctx.agent.resume() : ctx.agent.pause()),
 });
 
-export const silence = defineAction({
+export const silence = defineControlAction({
   schema: z.object({ type: z.literal('silence') }),
   category: 'control',
   label: 'Silence',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'none',
   async execute(_a, ctx) {
     await ctx.agent.silence();
@@ -104,11 +104,11 @@ export const silence = defineAction({
 });
 
 /** Coupe la phrase en cours sans rendre la tâche silencieuse (ex. : l'utilisateur commence à parler). */
-export const stopSpeaking = defineAction({
+export const stopSpeaking = defineControlAction({
   schema: z.object({ type: z.literal('stop_speaking') }),
   category: 'control',
   label: 'Couper la phrase en cours',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'none',
   async execute(_a, ctx) {
     ctx.speech.cancel();
@@ -116,11 +116,11 @@ export const stopSpeaking = defineAction({
   },
 });
 
-export const repeatLast = defineAction({
+export const repeatLast = defineControlAction({
   schema: z.object({ type: z.literal('repeat_last') }),
   category: 'control',
   label: 'Répéter',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'failure-only',
   async execute(_a, ctx) {
     const text = ctx.agent.view()?.pendingQuestion?.text ?? ctx.speech.lastSpoken;
@@ -131,11 +131,11 @@ export const repeatLast = defineAction({
   },
 });
 
-export const help = defineAction({
+export const help = defineControlAction({
   schema: z.object({ type: z.literal('help') }),
   category: 'control',
   label: 'Aide',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'outcome',
   async execute(_a, ctx) {
     const lines = COMMAND_IDS.flatMap((id) => {
@@ -151,11 +151,11 @@ export const help = defineAction({
   },
 });
 
-export const whereAmI = defineAction({
+export const whereAmI = defineControlAction({
   schema: z.object({ type: z.literal('where_am_i') }),
   category: 'control',
   label: 'Où suis-je ?',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'outcome',
   async execute(_a, ctx) {
     const tab = (await ctx.tabs.list(ctx.session.windowId)).find((t) => t.id === ctx.session.activeTabId);
@@ -172,22 +172,22 @@ export const whereAmI = defineAction({
   },
 });
 
-export const readPage = defineAction({
+export const readPage = defineControlAction({
   schema: z.object({ type: z.literal('read_page') }),
   category: 'control',
   label: 'Lire la page',
-  availability: 'manual-when-idle',
+  human: 'when-idle',
   manualFeedback: 'outcome',
   execute: (_a, ctx) => extractActivePage(ctx),
 });
 
 const RATE_STEP = 0.2;
 const changeRate = (delta: number) =>
-  defineAction({
+  defineControlAction({
     schema: z.object({ type: z.literal(delta > 0 ? 'speech_faster' : 'speech_slower') }),
     category: 'control',
     label: delta > 0 ? 'Parler plus vite' : 'Parler moins vite',
-    availability: 'always',
+    human: 'always',
     manualFeedback: 'outcome',
     async execute(_a, ctx) {
       const ttsRate = Math.round(Math.min(TTS_RATE_RANGE.max, Math.max(TTS_RATE_RANGE.min, ctx.settings.ttsRate + delta)) * 10) / 10;
@@ -202,11 +202,11 @@ const changeRate = (delta: number) =>
 export const speechFaster = changeRate(+RATE_STEP);
 export const speechSlower = changeRate(-RATE_STEP);
 
-export const startDictation = defineAction({
+export const startDictation = defineControlAction({
   schema: z.object({ type: z.literal('start_dictation') }),
   category: 'control',
   label: 'Parler à l’assistant',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'none',
   async execute(_a, ctx) {
     ctx.speech.cancel();
@@ -217,11 +217,11 @@ export const startDictation = defineAction({
 
 export const DISMISS_REPLY = 'D’accord. Dites « assistant » ou appuyez sur Alt+Maj+V quand vous voulez.';
 
-export const dismiss = defineAction({
+export const dismiss = defineControlAction({
   schema: z.object({ type: z.literal('dismiss') }),
   category: 'control',
   label: 'C’est tout',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'outcome',
   execute: async () => ok(DISMISS_REPLY),
 });

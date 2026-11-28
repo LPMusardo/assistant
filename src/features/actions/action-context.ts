@@ -2,7 +2,7 @@ import type { AgentEvent, AgentSession } from '@/features/agent/agent-state';
 import type { DomGateway } from '@/features/dom/dom-gateway';
 import type { TabService } from '@/features/tabs/tab.service';
 import type { SpeechPort } from '@/features/speech/speech-output';
-import type { TriggerSource } from '@/features/triggers/trigger';
+import type { HumanSource, TriggerSource } from '@/features/triggers/trigger';
 import type { Settings } from '@/shared/config';
 import type { ActionOutcome } from '@/shared/result';
 import type { AgentAction } from './action.schema';
@@ -45,7 +45,7 @@ export interface AgentControl {
   /** Consigne dictée pendant une pause : ajoutée à la tâche, qui reprend. */
   instruct(text: string): Promise<ActionOutcome>;
   /** Ajoute à l'historique de la tâche une action faite par l'utilisateur (le LLM la verra à la reprise). */
-  recordManualStep(action: AgentAction, outcome: ActionOutcome, source: TriggerSource): Promise<void>;
+  recordManualStep(action: AgentAction, outcome: ActionOutcome, source: HumanSource): Promise<void>;
 }
 
 export interface ActionContext {

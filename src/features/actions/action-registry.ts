@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { actionTypeOf, type AnyActionDefinition } from './define-action';
+import { actionTypeOf, type AnyActionDefinition, type AnyControlActionDefinition, type AnyLlmActionDefinition } from './define-action';
 import * as page from './definitions/page.actions';
 import * as nav from './definitions/navigation.actions';
 import * as tabs from './definitions/tabs.actions';
@@ -8,8 +8,9 @@ import * as lifecycle from './definitions/lifecycle.actions';
 import * as control from './definitions/control.actions';
 
 /**
- * Registre unique des actions. Ajouter une action = l'écrire dans definitions/ puis l'ajouter à l'une des deux
- * listes ci-dessous ; la déclencher par la voix / un raccourci = l'ajouter au catalogue triggers/commands.ts.
+ * Registre unique des actions. Ajouter une action = l'écrire dans definitions/ (`defineLlmAction` ou
+ * `defineControlAction`) puis l'ajouter à la liste correspondante ci-dessous — le typage refuse une action rangée dans
+ * la mauvaise liste. La déclencher par la voix / un raccourci = l'ajouter au catalogue triggers/commands.ts.
  */
 
 /** Actions proposées au LLM (chacune a un `llmDoc`). L'ordre est celui de la documentation envoyée au LLM. */
@@ -35,7 +36,7 @@ export const LLM_ACTIONS = [
   dialog.speak,
   lifecycle.done,
   lifecycle.failTask,
-] as const;
+] as const satisfies readonly AnyLlmActionDefinition[];
 
 /** Actions réservées aux déclencheurs humains (voix, clavier, boutons). */
 export const CONTROL_ACTIONS = [
@@ -57,7 +58,7 @@ export const CONTROL_ACTIONS = [
   control.startDictation,
   control.dismiss,
   control.resetAssistant,
-] as const;
+] as const satisfies readonly AnyControlActionDefinition[];
 
 export const ALL_ACTIONS: readonly AnyActionDefinition[] = [...LLM_ACTIONS, ...CONTROL_ACTIONS];
 

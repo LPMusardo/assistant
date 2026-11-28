@@ -1,11 +1,17 @@
-/** Qui a déclenché une action. */
-export type TriggerSource = 'llm' | 'voice' | 'keyboard' | 'ui';
+/** Un humain qui déclenche une action à la main. */
+export type HumanSource = 'voice' | 'keyboard' | 'ui';
 
-/** Demande d'exécution d'une action, indépendante de la façon dont elle a été déclenchée. */
+/** Qui a déclenché une action. */
+export type TriggerSource = 'llm' | HumanSource;
+
+/**
+ * Demande d'exécution d'une action par un humain, indépendante de la façon dont elle a été déclenchée.
+ * Le LLM ne passe jamais par là : ses décisions sont validées par AgentActionSchema puis exécutées par la boucle agent.
+ */
 export interface ActionRequest {
   type: string;
   args?: Record<string, unknown>;
-  source: TriggerSource;
+  source: HumanSource;
 }
 
 /** Une phrase transcrite, envoyée par le panel au background. */

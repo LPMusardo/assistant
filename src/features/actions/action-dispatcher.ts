@@ -51,12 +51,12 @@ export class ActionDispatcher implements ActionExecutor {
     }
   }
 
-  /** Déclenchement par un humain (voix, clavier, bouton). */
+  /** Déclenchement par un humain (voix, clavier, bouton) : vérifie `human` puis annonce le résultat. */
   async dispatch(request: ActionRequest): Promise<ActionOutcome> {
     const agent = this.requireAgent();
     const definition = getAction(request.type);
     if (!definition) return fail(`Action inconnue : ${request.type}`);
-    if (definition.availability === 'llm-only' && request.source !== 'llm') {
+    if (definition.human === 'never') {
       return this.report(definition, request, fail('Cette action est réservée à l’assistant.'));
     }
 
@@ -71,7 +71,7 @@ export class ActionDispatcher implements ActionExecutor {
 
     const task = agent.view();
     const taskInProgress = task && isActive(task.status) ? task : null;
-    if (definition.availability === 'manual-when-idle' && taskInProgress?.status === 'running') {
+    if (definition.human === 'when-idle' && taskInProgress?.status === 'running') {
       return this.report(definition, request, fail(BUSY_MESSAGE), true);
     }
 
@@ -95,8 +95,8 @@ export class ActionDispatcher implements ActionExecutor {
     const outcome = await this.execute(parsed.data, ctx);
 
     // Une action qui change la page ou l'onglet, faite à la main pendant une tâche, entre dans l'historique : le LLM
-    // saura à la reprise que l'utilisateur a changé de page. Ces actions sont manual-when-idle,
-    //  donc jamais au milieu d'une étape du LLM ; les lectures (list_tabs…) ne sont pas notées.
+    // saura à la reprise que l'utilisateur a changé de page. Le typage garantit que ces actions ne sont pas `always`,
+    // donc jamais au milieu d'une étape du LLM ; les lectures (list_tabs…) ne sont pas notées.
     if (taskInProgress && definition.changesPage) {
       await agent.recordManualStep(parsed.data as AgentAction, outcome, request.source);
     }
@@ -110,7 +110,6 @@ export class ActionDispatcher implements ActionExecutor {
   }
 
   private async report(definition: AnyActionDefinition, request: ActionRequest, outcome: ActionOutcome, force = false, action?: unknown) {
-    if (request.source === 'llm') return outcome;
     const text = force ? outcome.message : feedbackText(definition, action ?? request, outcome);
     if (text) await this.announce(text, { interrupt: true });
     else this.deps.panel.emit({ type: 'notice', text: outcome.message });

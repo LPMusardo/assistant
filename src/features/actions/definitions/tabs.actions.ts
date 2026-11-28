@@ -1,13 +1,13 @@
 import { z } from 'zod';
-import { defineAction } from '../define-action';
+import { defineControlAction, defineLlmAction } from '../define-action';
 import { fail, ok } from '@/shared/result';
 
-export const openTab = defineAction({
+export const openTab = defineLlmAction({
   schema: z.object({ type: z.literal('open_tab'), url: z.string().min(1) }),
   category: 'tabs',
   label: 'Ouvrir un onglet',
   llmDoc: '{"type":"open_tab","url":"https://..."}',
-  availability: 'manual-when-idle',
+  human: 'when-idle',
   changesPage: true,
   async execute(a, ctx) {
     const id = await ctx.tabs.open(a.url, ctx.session.windowId);
@@ -16,12 +16,12 @@ export const openTab = defineAction({
   },
 });
 
-export const switchTab = defineAction({
+export const switchTab = defineLlmAction({
   schema: z.object({ type: z.literal('switch_tab'), tabId: z.number().int() }),
   category: 'tabs',
   label: 'Changer d’onglet',
   llmDoc: '{"type":"switch_tab","tabId":N}',
-  availability: 'manual-when-idle',
+  human: 'when-idle',
   changesPage: true,
   async execute(a, ctx) {
     await ctx.tabs.switchTo(a.tabId);
@@ -30,12 +30,12 @@ export const switchTab = defineAction({
   },
 });
 
-export const closeTab = defineAction({
+export const closeTab = defineLlmAction({
   schema: z.object({ type: z.literal('close_tab'), tabId: z.number().int().optional() }),
   category: 'tabs',
   label: 'Fermer un onglet',
   llmDoc: '{"type":"close_tab","tabId":N} — sans tabId : ferme l’onglet actif',
-  availability: 'manual-when-idle',
+  human: 'when-idle',
   changesPage: true,
   manualFeedback: (_a, o) => (o.success ? 'Onglet fermé.' : o.message),
   async execute(a, ctx) {
@@ -50,12 +50,12 @@ export const closeTab = defineAction({
   },
 });
 
-export const listTabs = defineAction({
+export const listTabs = defineLlmAction({
   schema: z.object({ type: z.literal('list_tabs') }),
   category: 'tabs',
   label: 'Lister les onglets',
   llmDoc: '{"type":"list_tabs"}',
-  availability: 'always',
+  human: 'always',
   manualFeedback: 'outcome',
   async execute(_a, ctx) {
     const tabs = await ctx.tabs.list(ctx.session.windowId);
@@ -69,11 +69,11 @@ export const listTabs = defineAction({
 });
 
 /** Onglet suivant / précédent (commande humaine : un humain ne connaît pas les ids d'onglets). */
-export const cycleTab = defineAction({
+export const cycleTab = defineControlAction({
   schema: z.object({ type: z.literal('cycle_tab'), direction: z.enum(['next', 'previous']) }),
   category: 'tabs',
   label: 'Onglet suivant / précédent',
-  availability: 'manual-when-idle',
+  human: 'when-idle',
   changesPage: true,
   manualFeedback: 'outcome',
   async execute(a, ctx) {

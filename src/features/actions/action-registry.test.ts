@@ -31,9 +31,9 @@ describe('action registry', () => {
     }
   });
 
-  it('une action qui change la page n’est jamais déclenchable à la main pendant que l’agent agit', () => {
-    // Sinon le dispatcher journaliserait une étape « fait par l'utilisateur » au milieu d'une étape du LLM.
-    for (const d of ALL_ACTIONS) if (d.changesPage) expect(d.availability, actionTypeOf(d)).not.toBe('always');
+  it('aucune commande du catalogue ne vise une action réservée au LLM', () => {
+    // commands.ts est importé par wxt.config.ts sans les définitions : le typage ne peut pas le vérifier.
+    for (const id of COMMAND_IDS) expect(getAction(COMMANDS[id].request.type)?.human, id).not.toBe('never');
   });
 
   it('types uniques', () => {
