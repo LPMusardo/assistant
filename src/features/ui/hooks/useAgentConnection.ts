@@ -3,7 +3,7 @@ import { browser } from 'wxt/browser';
 import { AGENT_PORT_NAME, agentMessaging, type PortMessage } from '@/shared/messaging/protocol';
 import { usePanelStore } from '../store';
 
-/** Maintient un port vers le background (événements + keep-alive) et se reconnecte si le SW redémarre. */
+/** Maintient un port vers le background (événements + commandes) et se reconnecte si le SW est tué, ce qui le relance. */
 export function useAgentConnection(onCommand: (cmd: Extract<PortMessage, { kind: 'command' }>['command']) => void) {
   const onCommandRef = useRef(onCommand);
   useLayoutEffect(() => {

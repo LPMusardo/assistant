@@ -14,7 +14,8 @@ export interface PanelConnection {
 
 /**
  * Côté background du lien avec le(s) side panel(s) (l'autre bout : hooks/useAgentConnection.ts).
- * Ports long-lived : poussent les AgentEvent et gardent le service worker éveillé.
+ * Ports long-lived : poussent les AgentEvent et les commandes. Un port ouvert ne garde pas le SW éveillé ; s'il est tué,
+ * le panneau se reconnecte (ce qui le relance) et attach() le resynchronise.
  */
 export class PanelGateway implements PanelPort {
   private readonly ports = new Set<PanelConnection>();

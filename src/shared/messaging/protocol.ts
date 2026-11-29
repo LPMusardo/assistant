@@ -25,7 +25,7 @@ interface AgentProtocol {
 export const domMessaging = defineExtensionMessaging<DomProtocol>();
 export const agentMessaging = defineExtensionMessaging<AgentProtocol>();
 
-/** Port long-lived panel ↔ background : pousse les AgentEvent et garde le service worker éveillé. */
+/** Port long-lived background → panel : pousse les AgentEvent et les commandes. Ne garde pas le SW éveillé à lui seul (pas de heartbeat) ; le panneau se reconnecte s'il est tué. */
 export const AGENT_PORT_NAME = 'agent-events';
 
 /** Messages poussés du background vers le panel via le port.
