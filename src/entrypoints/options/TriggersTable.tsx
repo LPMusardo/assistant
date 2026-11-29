@@ -1,6 +1,15 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { browser } from 'wxt/browser';
-import { COMMAND_CATEGORY_LABEL, COMMAND_IDS, getCommand, type CommandId, type Trigger, type Triggers } from '@/features/triggers/commands';
+import {
+  COMMAND_CATEGORY_LABEL,
+  COMMAND_IDS,
+  getCommand,
+  type AgentStateFilter,
+  type CommandDefinition,
+  type CommandId,
+  type Trigger,
+  type Triggers,
+} from '@/features/triggers/commands';
 import { displayCombo, keyCombo } from '@/features/triggers/keyboard/key-combo';
 
 const parsePhrases = (text: string) =>
@@ -8,6 +17,24 @@ const parsePhrases = (text: string) =>
     .split(',')
     .map((p) => p.trim())
     .filter(Boolean);
+
+/** Quand la commande vocale est reconnue (état de l'agent). */
+const STATE_HINT: Record<AgentStateFilter, string> = {
+  any: '',
+  active: 'pendant une tâche (en cours ou en pause)',
+  idle: 'hors tâche',
+  running: 'pendant qu’une tâche tourne',
+  paused: 'quand la tâche est en pause',
+  'not-running': 'sauf pendant qu’une tâche tourne',
+};
+
+const MODE_HINT = { command: 'en écoute permanente', dictation: 'en dictée' } as const;
+
+/** Conditions de reconnaissance de la commande vocale, en clair. */
+function voiceConditions({ voice }: CommandDefinition): string {
+  const modes = voice.modes && voice.modes.length < 2 ? voice.modes.map((m) => MODE_HINT[m]) : [];
+  return [STATE_HINT[voice.when ?? 'any'], ...modes].filter(Boolean).join(', ');
+}
 
 /** Tableau commande × déclencheurs. Les raccourcis globaux sont en lecture seule (gérés par Chrome). */
 export function TriggersTable({ value, onChange }: { value: Triggers; onChange(t: Triggers): void }) {
@@ -34,6 +61,16 @@ export function TriggersTable({ value, onChange }: { value: Triggers; onChange(t
       <caption>
         <h2>Commandes et déclencheurs</h2>
         <p>Ces commandes sont reconnues localement, sans appel à l’IA. En écoute permanente, elles marchent sans appuyer sur « Parler ».</p>
+        {value.help?.voice[0] && (
+          <p>
+            Dites <strong>« {value.help.voice[0]} »</strong> à tout moment pour entendre la liste des commandes.
+          </p>
+        )}
+        <p>
+          Pendant que l’assistant parle, seules les commandes marquées <strong>« Interruption »</strong> sont reconnues (le reste est ignoré
+          pour ne pas confondre sa voix avec la vôtre, sans casque). Elles marchent aussi à la fin d’une phrase mélangée à la voix de
+          l’assistant.
+        </p>
       </caption>
       <thead>
         <tr>
@@ -62,6 +99,7 @@ export function TriggersTable({ value, onChange }: { value: Triggers; onChange(t
               : command.voice.match === 'prefix'
                 ? 'la phrase commence par l’une d’elles'
                 : 'la phrase entière';
+            const conditions = voiceConditions(command);
             return (
               <tr key={id}>
                 <th scope="row">
@@ -77,6 +115,12 @@ export function TriggersTable({ value, onChange }: { value: Triggers; onChange(t
                     onBlur={(e) => update(id, { voice: parsePhrases(e.target.value) })}
                   />
                   <small>{matchHint}</small>
+                  {conditions && <small>Reconnue {conditions}</small>}
+                  {command.voice.bargeIn && (
+                    <small>
+                      <strong>Interruption</strong> : reconnue même pendant que l’assistant parle
+                    </small>
+                  )}
                 </td>
                 <td>
                   <input

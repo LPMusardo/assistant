@@ -17,7 +17,6 @@ import { TaskForm } from '@/features/ui/components/TaskForm';
 import { PendingQuestion } from '@/features/ui/components/PendingQuestion';
 import { StepList } from '@/features/ui/components/StepList';
 import { HistoryList } from '@/features/ui/components/HistoryList';
-import { VoiceCommandsHelp } from '@/features/ui/components/VoiceCommandsHelp';
 import { DebugPanel } from '@/features/ui/components/DebugPanel';
 import { ResetButton } from '@/features/ui/components/ResetButton';
 import { Icon } from '@/features/ui/components/Icon';
@@ -111,7 +110,6 @@ export default function App() {
 
       <div className="panel-sections">
         <HistoryList refreshKey={`${session?.id}-${session?.status}`} onRerun={startTask} />
-        <VoiceCommandsHelp triggers={triggers} />
         <DebugPanel />
       </div>
       <p className="footer-links">

@@ -742,13 +742,6 @@ kbd {
   max-height: 20rem;
   overflow: auto;
 }
-.voice-help-hint {
-  margin-bottom: 0.25rem;
-}
-.voice-help h3 {
-  font-size: 1rem;
-  margin: 0.5rem 0 0.25rem;
-}
 .footer-links {
   display: flex;
   flex-wrap: wrap;
