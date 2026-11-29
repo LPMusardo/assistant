@@ -22,6 +22,8 @@ export interface ListenerEvents {
 /** Une transcription partielle longue n'est pas une commande : inutile de l'envoyer au background. */
 const MAX_PARTIAL_COMMAND_CHARS = 40;
 const DICTATION_TIMEOUT_MS = 12_000;
+/** Dictée en cours de phrase : on la garde ouverte au moins ce délai après le dernier mot entendu. */
+const DICTATION_SPEECH_GRACE_MS = 4_000;
 const MIN_RESTART_MS = 300;
 const MAX_RESTART_MS = 10_000;
 const FATAL_ERRORS = new Set(['not-allowed', 'service-not-allowed']);
@@ -38,10 +40,13 @@ export class VoiceListener {
   private active = false;
   private enabled = false;
   private dictating = false;
+  /** Push-to-talk : dictée fermée, mais la phrase en cours va encore être finalisée (stop()) et reste une dictée. */
+  private finishing = false;
   private partial = '';
   private restartDelay = MIN_RESTART_MS;
   private restartTimer: ReturnType<typeof setTimeout> | undefined;
   private dictationTimer: ReturnType<typeof setTimeout> | undefined;
+  private dictationDeadline = 0;
 
   constructor(
     private readonly recognizer: SpeechRecognizer,
@@ -71,8 +76,10 @@ export class VoiceListener {
   }
 
   stopDictation(): void {
+    if (this.options.mode !== 'push-to-talk') return this.setDictating(false);
+    this.finishing = this.dictating;
     this.setDictating(false);
-    if (this.options.mode === 'push-to-talk') this.recognizer.stop();
+    this.recognizer.stop();
   }
 
   dispose(): void {
@@ -100,9 +107,10 @@ export class VoiceListener {
 
   private handleResult(runId: number, r: RecognitionResult) {
     this.restartDelay = MIN_RESTART_MS;
-    const mode = this.dictating ? 'dictation' : 'command';
+    const mode = this.dictating || this.finishing ? 'dictation' : 'command';
     const utterance: Utterance = { id: `${runId}:${r.index}`, text: r.text, isFinal: r.isFinal, mode };
     if (r.isFinal) {
+      this.finishing = false;
       this.partial = r.text;
       this.events.onUtterance(utterance);
       if (this.dictating) this.setDictating(false);
@@ -110,6 +118,8 @@ export class VoiceListener {
       return;
     }
     this.partial = r.text;
+    // L'utilisateur parle encore : la fenêtre ne se ferme pas au milieu de sa phrase.
+    if (this.dictating) this.extendDictation(DICTATION_SPEECH_GRACE_MS);
     this.emitState();
     if (r.text.length <= MAX_PARTIAL_COMMAND_CHARS) this.events.onUtterance(utterance);
   }
@@ -133,6 +143,7 @@ export class VoiceListener {
 
   private handleEnd() {
     this.active = false;
+    this.finishing = false;
     if (this.options.mode === 'push-to-talk') this.setDictating(false);
     if (this.enabled) this.restartTimer = setTimeout(() => this.enabled && this.launch(), this.restartDelay);
     this.emitState();
@@ -144,11 +155,22 @@ export class VoiceListener {
     this.dictating = on;
     clearTimeout(this.dictationTimer);
     if (on) {
+      this.finishing = false;
       this.partial = '';
-      this.dictationTimer = setTimeout(() => this.stopDictation(), DICTATION_TIMEOUT_MS);
+      this.dictationDeadline = 0;
+      this.extendDictation(DICTATION_TIMEOUT_MS);
     }
     this.events.onCue?.(on ? 'start' : 'stop');
     this.emitState();
+  }
+
+  /** Repousse la fermeture de la dictée à dans `ms` au plus tôt (ne la rapproche jamais). */
+  private extendDictation(ms: number) {
+    const deadline = Date.now() + ms;
+    if (deadline <= this.dictationDeadline) return;
+    this.dictationDeadline = deadline;
+    clearTimeout(this.dictationTimer);
+    this.dictationTimer = setTimeout(() => this.stopDictation(), ms);
   }
 
   private emitState() {
