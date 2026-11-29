@@ -11,7 +11,8 @@ interface PanelState {
   partialTranscript: string;
   error: string | null;
   connected: boolean;
-  llm: { state: 'idle' | 'thinking' | 'throttled'; waitMs?: number };
+  /** `until` : instant (ms epoch) de fin de la pause de throttling, calculé à la réception. */
+  llm: { state: 'idle' | 'thinking' | 'throttled'; waitMs?: number; until?: number };
   setSession(session: AgentSession | null): void;
   setSpoken(text: string): void;
   setListening(listening: boolean): void;
@@ -19,7 +20,7 @@ interface PanelState {
   setPartial(text: string): void;
   setError(error: string | null): void;
   setConnected(connected: boolean): void;
-  setLlm(llm: PanelState['llm']): void;
+  setLlm(llm: Omit<PanelState['llm'], 'until'>): void;
 }
 
 export const usePanelStore = create<PanelState>((set) => ({
@@ -38,5 +39,6 @@ export const usePanelStore = create<PanelState>((set) => ({
   setPartial: (partialTranscript) => set({ partialTranscript }),
   setError: (error) => set({ error }),
   setConnected: (connected) => set({ connected }),
-  setLlm: (llm) => set({ llm }),
+  setLlm: (llm) =>
+    set({ llm: llm.state === 'throttled' ? { ...llm, until: Date.now() + (llm.waitMs ?? 0) } : llm }),
 }));
